@@ -163,16 +163,17 @@ export default function BlogPage() {
     <div className="pb-20">
       {/* Header */}
       <div className="bg-gradient-to-r from-green-600 to-yellow-500 text-white">
-        <div className="max-w-5xl mx-auto px-4 py-10">
-          <h1 className="font-heading font-bold text-3xl mb-2">Oklahoma's Best Cannabis Blog</h1>
-          <p className="text-white/90 max-w-lg">
+        <div className="max-w-5xl mx-auto px-4 py-6">
+          <h1 className="font-heading font-bold text-2xl mb-2">Oklahoma's Best Cannabis Blog</h1>
+          <p className="text-white/90 max-w-lg text-sm">
             Stay informed with the latest cannabis news, resources, and guides
           </p>
           
           {/* Notification subscription button */}
           <Button 
             variant="outline" 
-            className="mt-4 bg-white/10 hover:bg-white/20 border-white/20 text-white"
+            size="sm"
+            className="mt-3 bg-white/10 hover:bg-white/20 border-white/20 text-white"
             onClick={handleNotificationToggle}
           >
             {notificationsEnabled 

@@ -76,6 +76,22 @@ export default function BottomNavigation({ activeTab }: BottomNavigationProps) {
         </a>
       </Link>
       
+      <Link href="/blog">
+        <a className="flex flex-col items-center py-1 relative">
+          <span className={`material-icons ${currentTab === "blog" ? "text-primary" : "text-neutral-dark/60"}`}>
+            article
+          </span>
+          <span className={`text-xs mt-1 ${currentTab === "blog" ? "text-primary font-medium" : "text-neutral-dark/60"}`}>
+            Blog
+          </span>
+          <div 
+            className={`absolute -top-1 left-1/2 transform -translate-x-1/2 h-1 w-10 bg-primary rounded-b nav-indicator ${
+              currentTab === "blog" ? "opacity-100" : "opacity-0"
+            }`}
+          ></div>
+        </a>
+      </Link>
+      
       <Link href="/profile">
         <a className="flex flex-col items-center py-1 relative">
           <span className={`material-icons ${currentTab === "profile" ? "text-primary" : "text-neutral-dark/60"}`}>
