@@ -92,6 +92,7 @@ export const loyalty = pgTable("loyalty", {
   userId: integer("user_id").notNull().references(() => users.id).unique(),
   points: integer("points").notNull().default(0),
   tier: text("tier").notNull().default("bronze"), // bronze, silver, gold, platinum
+  lifetimePoints: integer("lifetime_points").notNull().default(0), // Total points earned (including spent)
   createdAt: timestamp("created_at").defaultNow(),
   updatedAt: timestamp("updated_at").defaultNow(),
 });
@@ -102,6 +103,24 @@ export const insertLoyaltySchema = createInsertSchema(loyalty).omit({
   updatedAt: true,
 });
 
+// Loyalty tier benefits schema
+export const loyaltyTiers = pgTable("loyalty_tiers", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull().unique(), // bronze, silver, gold, platinum
+  threshold: integer("threshold").notNull(), // Points required to reach this tier
+  pointsMultiplier: real("points_multiplier").notNull().default(1), // 1x, 1.25x, 1.5x, 2x
+  birthdayBonus: integer("birthday_bonus").notNull().default(0), // Birthday bonus points
+  discountPercent: integer("discount_percent").notNull().default(0), // Percentage discount on purchases
+  freeDelivery: boolean("free_delivery").notNull().default(false),
+  exclusiveProducts: boolean("exclusive_products").notNull().default(false),
+  earlyAccess: boolean("early_access").notNull().default(false),
+  specialEvents: boolean("special_events").notNull().default(false),
+});
+
+export const insertLoyaltyTierSchema = createInsertSchema(loyaltyTiers).omit({
+  id: true,
+});
+
 // Loyalty rewards schema
 export const loyaltyRewards = pgTable("loyalty_rewards", {
   id: serial("id").primaryKey(),
@@ -109,7 +128,12 @@ export const loyaltyRewards = pgTable("loyalty_rewards", {
   description: text("description").notNull(),
   pointsRequired: integer("points_required").notNull(),
   icon: text("icon").notNull(),
+  requiredTier: text("required_tier"), // null means available to all tiers
+  category: text("category").notNull().default("discount"), // discount, product, experience, exclusive
+  limited: boolean("limited").default(false), // Limited time rewards
+  imageUrl: text("image_url"), // Optional image for the reward
   active: boolean("active").notNull().default(true),
+  validUntil: timestamp("valid_until"), // For limited time rewards
 });
 
 export const insertLoyaltyRewardSchema = createInsertSchema(loyaltyRewards).omit({
