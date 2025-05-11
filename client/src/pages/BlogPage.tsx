@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link, useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { Input } from "@/components/ui/input";
@@ -16,69 +16,169 @@ import { Separator } from "@/components/ui/separator";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { type BlogPost } from "@shared/schema";
+import { 
+  getPosts, 
+  getCategories, 
+  formatWordPressDate, 
+  WordPressPost, 
+  WordPressCategory,
+  sanitizeWordPressContent, 
+  extractPlainTextExcerpt 
+} from "@/lib/wordpressClient";
+import { 
+  initializeNotifications,
+  checkForNewPosts,
+  areNotificationsEnabled,
+  requestNotificationPermission
+} from "@/lib/notificationService";
 
 export default function BlogPage() {
   const [, navigate] = useLocation();
   const { toast } = useToast();
   const [searchQuery, setSearchQuery] = useState("");
-  const [categoryFilter, setCategoryFilter] = useState<string>("all");
+  const [categoryFilter, setCategoryFilter] = useState<number | "all">("all");
+  const [notificationsEnabled, setNotificationsEnabled] = useState(false);
   
-  // Fetch all blog posts
-  const { data: blogPosts, isLoading } = useQuery<BlogPost[]>({
-    queryKey: ['/api/blog/posts'],
+  // Fetch WordPress posts
+  const { data: wpPosts, isLoading, error } = useQuery<WordPressPost[]>({
+    queryKey: ['wordpress', 'posts'],
+    queryFn: () => getPosts({ per_page: 20, include_featured_media: true }),
     staleTime: 5 * 60 * 1000, // 5 minutes
   });
   
-  // Fetch featured blog posts
-  const { data: featuredPosts, isLoading: isLoadingFeatured } = useQuery<BlogPost[]>({
-    queryKey: ['/api/blog/posts/featured'],
-    staleTime: 5 * 60 * 1000, // 5 minutes
+  // Fetch WordPress categories
+  const { data: wpCategories } = useQuery<WordPressCategory[]>({
+    queryKey: ['wordpress', 'categories'],
+    queryFn: () => getCategories(),
+    staleTime: 60 * 60 * 1000, // 1 hour
   });
-
-  // Extract unique categories from blog posts
-  const categories = blogPosts 
-    ? Array.from(new Set(blogPosts.map(post => post.category)))
-    : [];
   
-  // Format date safely
-  const formatDate = (dateString: string | Date | null) => {
+  // Featured posts (assuming the first 3 posts are featured)
+  const featuredPosts = wpPosts ? wpPosts.slice(0, 3) : [];
+  const isLoadingFeatured = isLoading;
+  
+  // Initialize notifications on page load - temporarily disabled
+  useEffect(() => {
+    // We'll implement notifications after fixing the core functionality
+    setNotificationsEnabled(false);
+    
+    // const checkNotificationStatus = async () => {
+    //   const enabled = await initializeNotifications();
+    //   setNotificationsEnabled(enabled);
+    //   
+    //   if (enabled && wpPosts && wpPosts.length > 0) {
+    //     // Check for new posts after fetching them
+    //     checkForNewPosts(wpPosts);
+    //   }
+    // };
+    // 
+    // checkNotificationStatus();
+  }, [wpPosts]);
+  
+  // Convert WordPress categories to a usable format for the UI
+  const categories = wpCategories || [];
+  
+  // Format date using our helper
+  const formatDate = (dateString: string | null) => {
     if (!dateString) return 'N/A';
-    const date = new Date(dateString);
-    return date.toLocaleDateString('en-US', { 
-      year: 'numeric', 
-      month: 'long', 
-      day: 'numeric' 
-    });
+    return formatWordPressDate(dateString);
   };
 
   // Filter posts based on search query and category
-  const filteredPosts = blogPosts
-    ? blogPosts.filter(post => {
-        const matchesSearch = searchQuery === "" 
-          || post.title.toLowerCase().includes(searchQuery.toLowerCase())
-          || post.excerpt.toLowerCase().includes(searchQuery.toLowerCase());
+  const filteredPosts = wpPosts
+    ? wpPosts.filter(post => {
+        // Search in title and excerpt (removing HTML tags)
+        const title = post.title.rendered.toLowerCase();
+        const excerpt = extractPlainTextExcerpt(post.excerpt.rendered).toLowerCase();
+        const searchLower = searchQuery.toLowerCase();
         
+        const matchesSearch = searchQuery === "" 
+          || title.includes(searchLower)
+          || excerpt.includes(searchLower);
+        
+        // Filter by category - make sure we're comparing the right types
         const matchesCategory = categoryFilter === "all" 
-          || post.category === categoryFilter;
+          || (typeof categoryFilter === "number" && post.categories.includes(categoryFilter));
         
         return matchesSearch && matchesCategory;
       })
     : [];
   
-  // Handle post click
-  const handlePostClick = (slug: string) => {
-    navigate(`/blog/${slug}`);
+  // Handle post click - navigate to our own blog post page
+  const handlePostClick = (post: WordPressPost) => {
+    navigate(`/blog/${post.slug}`);
   };
   
+  // Handle notification subscription
+  const handleNotificationToggle = async () => {
+    if (notificationsEnabled) {
+      toast({
+        title: "Notifications are already enabled",
+        description: "You'll receive updates when new blog posts are published."
+      });
+      return;
+    }
+    
+    const granted = await requestNotificationPermission();
+    setNotificationsEnabled(granted);
+    
+    if (granted) {
+      toast({
+        title: "Notifications enabled",
+        description: "You'll now receive updates when new blog posts are published."
+      });
+    } else {
+      toast({
+        title: "Notifications blocked",
+        description: "Please enable notifications in your browser settings.",
+        variant: "destructive"
+      });
+    }
+  };
+  
+  // Get the featured image URL from a post
+  const getFeaturedImageUrl = (post: WordPressPost): string => {
+    if (post._embedded && 
+        post._embedded['wp:featuredmedia'] && 
+        post._embedded['wp:featuredmedia'][0]) {
+      return post._embedded['wp:featuredmedia'][0].source_url;
+    }
+    // Fallback to Oklahoma's Best logo
+    return 'https://oklahomas.best/wp-content/uploads/2023/09/oklahomas-best-logo-1-1000x1000.jpg';
+  };
+  
+  // Get category name by ID
+  const getCategoryName = (categoryId: number): string => {
+    const category = wpCategories?.find(cat => cat.id === categoryId);
+    return category ? category.name : 'Uncategorized';
+  };
+  
+  // Estimate read time (approximately 200 words per minute)
+  const getReadTime = (content: string): number => {
+    const wordCount = content.replace(/<[^>]*>/g, '').split(/\s+/).length;
+    return Math.max(1, Math.ceil(wordCount / 200));
+  };
+
   return (
     <div className="pb-20">
       {/* Header */}
-      <div className="bg-gradient-to-r from-primary to-primary/80 text-white">
+      <div className="bg-gradient-to-r from-green-600 to-yellow-500 text-white">
         <div className="max-w-5xl mx-auto px-4 py-10">
-          <h1 className="font-heading font-bold text-3xl mb-2">Our Blog</h1>
+          <h1 className="font-heading font-bold text-3xl mb-2">Oklahoma's Best Cannabis Blog</h1>
           <p className="text-white/90 max-w-lg">
             Stay informed with the latest cannabis news, resources, and guides
           </p>
+          
+          {/* Notification subscription button */}
+          <Button 
+            variant="outline" 
+            className="mt-4 bg-white/10 hover:bg-white/20 border-white/20 text-white"
+            onClick={handleNotificationToggle}
+          >
+            {notificationsEnabled 
+              ? "Notifications Enabled ✓" 
+              : "Get Notified of New Posts"}
+          </Button>
         </div>
       </div>
       
@@ -96,23 +196,29 @@ export default function BlogPage() {
                 <Card 
                   key={post.id}
                   className="overflow-hidden cursor-pointer hover:shadow-md transition"
-                  onClick={() => handlePostClick(post.slug)}
+                  onClick={() => handlePostClick(post)}
                 >
                   <img 
-                    src={post.coverImage} 
-                    alt={post.title}
+                    src={getFeaturedImageUrl(post)} 
+                    alt={post.title.rendered}
                     className="h-48 w-full object-cover"
                   />
                   <CardContent className="p-4">
-                    <Badge className="mb-2">{post.category}</Badge>
-                    <h3 className="font-medium text-lg mb-2 line-clamp-2">{post.title}</h3>
-                    <p className="text-sm text-muted-foreground mb-3 line-clamp-2">
-                      {post.excerpt}
-                    </p>
+                    {post.categories && post.categories[0] && (
+                      <Badge className="mb-2">{getCategoryName(post.categories[0])}</Badge>
+                    )}
+                    <h3 
+                      className="font-medium text-lg mb-2 line-clamp-2"
+                      dangerouslySetInnerHTML={{ __html: post.title.rendered }}
+                    />
+                    <div 
+                      className="text-sm text-muted-foreground mb-3 line-clamp-2"
+                      dangerouslySetInnerHTML={{ __html: post.excerpt.rendered }}
+                    />
                     <div className="flex items-center text-xs text-muted-foreground">
-                      <span>{post.readTime} min read</span>
+                      <span>{getReadTime(post.content.rendered)} min read</span>
                       <span className="mx-2">•</span>
-                      <span>{formatDate(post.publishedAt)}</span>
+                      <span>{formatDate(post.date)}</span>
                     </div>
                   </CardContent>
                 </Card>
@@ -137,15 +243,18 @@ export default function BlogPage() {
           </div>
           
           <div className="w-full md:w-40">
-            <Select value={categoryFilter} onValueChange={setCategoryFilter}>
+            <Select 
+              value={categoryFilter.toString()} 
+              onValueChange={(val) => setCategoryFilter(val === "all" ? "all" : parseInt(val))}
+            >
               <SelectTrigger>
                 <SelectValue placeholder="Category" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Categories</SelectItem>
                 {categories.map((category) => (
-                  <SelectItem key={category} value={category}>
-                    {category}
+                  <SelectItem key={category.id} value={category.id.toString()}>
+                    {category.name}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -168,30 +277,34 @@ export default function BlogPage() {
               <Card 
                 key={post.id}
                 className="overflow-hidden cursor-pointer hover:shadow-md transition"
-                onClick={() => handlePostClick(post.slug)}
+                onClick={() => handlePostClick(post)}
               >
                 <CardContent className="p-0">
                   <div className="md:flex">
                     <img 
-                      src={post.coverImage}
-                      alt={post.title}
+                      src={getFeaturedImageUrl(post)}
+                      alt={post.title.rendered}
                       className="w-full md:w-1/3 h-48 object-cover"
                     />
                     <div className="p-4">
                       <div className="flex items-center justify-between mb-2">
-                        <Badge>{post.category}</Badge>
+                        {post.categories && post.categories[0] && (
+                          <Badge>{getCategoryName(post.categories[0])}</Badge>
+                        )}
                         <span className="text-xs text-muted-foreground">
-                          {formatDate(post.publishedAt)}
+                          {formatDate(post.date)}
                         </span>
                       </div>
-                      <h3 className="font-medium text-lg mb-2">{post.title}</h3>
-                      <p className="text-sm text-muted-foreground mb-3 line-clamp-2">
-                        {post.excerpt}
-                      </p>
+                      <h3 
+                        className="font-medium text-lg mb-2"
+                        dangerouslySetInnerHTML={{ __html: post.title.rendered }}
+                      />
+                      <div 
+                        className="text-sm text-muted-foreground mb-3 line-clamp-2"
+                        dangerouslySetInnerHTML={{ __html: post.excerpt.rendered }}
+                      />
                       <div className="flex items-center text-xs text-muted-foreground">
-                        <span>{post.readTime} min read</span>
-                        <span className="mx-2">•</span>
-                        <span>By {post.author}</span>
+                        <span>{getReadTime(post.content.rendered)} min read</span>
                       </div>
                     </div>
                   </div>

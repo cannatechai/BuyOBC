@@ -3,6 +3,7 @@ import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { ZodError } from "zod";
 import { WebSocketServer } from "ws";
+import axios from "axios";
 import { 
   insertUserSchema, 
   insertProductSchema,
@@ -19,12 +20,34 @@ import { firebaseService } from "./services/firebaseService";
 export async function registerRoutes(app: Express): Promise<Server> {
   const httpServer = createServer(app);
   
-  // Initialize WebSocket server for real-time updates
-  const wss = new WebSocketServer({ server: httpServer });
+  // Initialize WebSocket server for real-time updates with a specific path
+  // to avoid conflict with Vite's HMR websocket
+  const wss = new WebSocketServer({ 
+    server: httpServer,
+    path: '/ws'  // Set a specific path for our WebSockets
+  });
   
   wss.on("connection", (ws) => {
+    console.log("New WebSocket connection established");
+    
     ws.on("message", (message) => {
       console.log("Received message: %s", message);
+      
+      // Check if the connection is still open before sending
+      if (ws.readyState === 1) { // WebSocket.OPEN
+        ws.send(JSON.stringify({
+          type: "acknowledgment",
+          message: "Message received"
+        }));
+      }
+    });
+    
+    ws.on("close", () => {
+      console.log("WebSocket connection closed");
+    });
+    
+    ws.on("error", (error) => {
+      console.error("WebSocket error:", error);
     });
   });
 
@@ -967,28 +990,43 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Blog Routes
+  // Blog Routes - Integrated with WordPress API
   app.get("/api/blog/posts", async (req: Request, res: Response) => {
     try {
       const category = req.query.category as string;
-      const featured = req.query.featured === "true";
+      const perPage = req.query.per_page ? parseInt(req.query.per_page as string) : 10;
+      const page = req.query.page ? parseInt(req.query.page as string) : 1;
+      const include_featured_media = req.query.include_featured_media === "true";
       
-      const filters: { category?: string; featured?: boolean } = {};
-      if (category) filters.category = category;
-      if (req.query.featured !== undefined) filters.featured = featured;
+      // WordPress API URL
+      let apiUrl = `https://oklahomas.best/wp-json/wp/v2/posts?per_page=${perPage}&page=${page}`;
       
-      const posts = await storage.getBlogPosts(filters);
-      res.json(posts);
+      // Add featured media embed if requested
+      if (include_featured_media) {
+        apiUrl += "&_embed";
+      }
+      
+      // Add category filter if specified
+      if (category && !isNaN(parseInt(category))) {
+        apiUrl += `&categories=${category}`;
+      }
+      
+      const response = await axios.get(apiUrl);
+      res.json(response.data);
     } catch (err) {
+      console.error("WordPress API error:", err);
       handleErrors(err as Error, res);
     }
   });
   
   app.get("/api/blog/posts/featured", async (req: Request, res: Response) => {
     try {
-      const featuredPosts = await storage.getBlogPosts({ featured: true });
-      res.json(featuredPosts);
+      // We'll define featured posts as the most recent 3 posts
+      const apiUrl = "https://oklahomas.best/wp-json/wp/v2/posts?per_page=3&_embed";
+      const response = await axios.get(apiUrl);
+      res.json(response.data);
     } catch (err) {
+      console.error("WordPress API error:", err);
       handleErrors(err as Error, res);
     }
   });
@@ -996,14 +1034,29 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/blog/posts/:slug", async (req: Request, res: Response) => {
     try {
       const { slug } = req.params;
-      const post = await storage.getBlogPostBySlug(slug);
+      const apiUrl = `https://oklahomas.best/wp-json/wp/v2/posts?slug=${slug}&_embed`;
       
-      if (!post) {
+      const response = await axios.get(apiUrl);
+      
+      if (!response.data || response.data.length === 0) {
         return res.status(404).json({ error: "Blog post not found" });
       }
       
-      res.json(post);
+      // WordPress API returns an array even for a single post by slug
+      res.json(response.data[0]);
     } catch (err) {
+      console.error("WordPress API error:", err);
+      handleErrors(err as Error, res);
+    }
+  });
+  
+  app.get("/api/blog/categories", async (req: Request, res: Response) => {
+    try {
+      const apiUrl = "https://oklahomas.best/wp-json/wp/v2/categories";
+      const response = await axios.get(apiUrl);
+      res.json(response.data);
+    } catch (err) {
+      console.error("WordPress API error:", err);
       handleErrors(err as Error, res);
     }
   });
