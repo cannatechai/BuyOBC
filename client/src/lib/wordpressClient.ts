@@ -3,6 +3,9 @@ import axios from 'axios';
 // Use our server as a proxy to the WordPress API
 const BASE_URL = '/api/blog';
 
+// Mock user ID for testing - in a real app this would come from authentication
+export const MOCK_USER_ID = 1;
+
 export interface WordPressPost {
   id: number;
   date: string;
@@ -54,6 +57,37 @@ export interface WordPressMedia {
       };
     };
   };
+}
+
+export interface WordPressComment {
+  id: number;
+  userId: number;
+  wpPostId: number;
+  content: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WordPressReadingHistory {
+  id: number;
+  userId: number;
+  wpPostId: number;
+  readAt: string;
+}
+
+export interface WordPressFavorite {
+  id: number;
+  userId: number;
+  wpPostId: number;
+  addedAt: string;
+}
+
+export interface WordPressCategoryPreference {
+  id: number;
+  userId: number;
+  wpCategoryId: number;
+  isPreferred: boolean;
+  updatedAt: string;
 }
 
 /**
@@ -255,4 +289,182 @@ export function extractPlainTextExcerpt(content: string, maxLength = 150) {
   
   // Trim to last complete word
   return plainText.substring(0, maxLength).split(' ').slice(0, -1).join(' ') + '...';
+}
+
+/**
+ * Get comments for a specific WordPress post
+ * @param postId WordPress post ID
+ */
+export async function getCommentsForPost(postId: number): Promise<WordPressComment[]> {
+  try {
+    const url = `${BASE_URL}/posts/${postId}/comments`;
+    const response = await axios.get<WordPressComment[]>(url);
+    return response.data;
+  } catch (error) {
+    console.error(`Error fetching comments for post ${postId}:`, error);
+    throw error;
+  }
+}
+
+/**
+ * Add a comment to a WordPress post
+ * @param postId WordPress post ID
+ * @param content Comment content
+ * @param userId User ID (default to mock user if not provided)
+ */
+export async function addCommentToPost(
+  postId: number,
+  content: string,
+  userId = MOCK_USER_ID
+): Promise<WordPressComment> {
+  try {
+    const url = `${BASE_URL}/posts/${postId}/comments`;
+    const response = await axios.post<WordPressComment>(url, {
+      userId,
+      content
+    });
+    return response.data;
+  } catch (error) {
+    console.error(`Error adding comment to post ${postId}:`, error);
+    throw error;
+  }
+}
+
+/**
+ * Record a post as read in user's reading history
+ * @param postId WordPress post ID
+ * @param userId User ID (default to mock user if not provided)
+ */
+export async function recordPostRead(
+  postId: number,
+  userId = MOCK_USER_ID
+): Promise<WordPressReadingHistory> {
+  try {
+    const url = `${BASE_URL}/reading-history`;
+    const response = await axios.post<WordPressReadingHistory>(url, {
+      userId,
+      wpPostId: postId
+    });
+    return response.data;
+  } catch (error) {
+    console.error(`Error recording read for post ${postId}:`, error);
+    throw error;
+  }
+}
+
+/**
+ * Get a user's reading history
+ * @param userId User ID (default to mock user if not provided)
+ */
+export async function getUserReadingHistory(
+  userId = MOCK_USER_ID
+): Promise<WordPressReadingHistory[]> {
+  try {
+    const url = `${BASE_URL}/reading-history/${userId}`;
+    const response = await axios.get<WordPressReadingHistory[]>(url);
+    return response.data;
+  } catch (error) {
+    console.error(`Error fetching reading history for user ${userId}:`, error);
+    throw error;
+  }
+}
+
+/**
+ * Add a post to user's favorites
+ * @param postId WordPress post ID
+ * @param userId User ID (default to mock user if not provided)
+ */
+export async function addPostToFavorites(
+  postId: number,
+  userId = MOCK_USER_ID
+): Promise<WordPressFavorite> {
+  try {
+    const url = `${BASE_URL}/favorites`;
+    const response = await axios.post<WordPressFavorite>(url, {
+      userId,
+      wpPostId: postId
+    });
+    return response.data;
+  } catch (error) {
+    console.error(`Error adding post ${postId} to favorites:`, error);
+    throw error;
+  }
+}
+
+/**
+ * Remove a post from user's favorites
+ * @param postId WordPress post ID
+ * @param userId User ID (default to mock user if not provided)
+ */
+export async function removePostFromFavorites(
+  postId: number,
+  userId = MOCK_USER_ID
+): Promise<boolean> {
+  try {
+    const url = `${BASE_URL}/favorites/${userId}/${postId}`;
+    await axios.delete(url);
+    return true;
+  } catch (error) {
+    console.error(`Error removing post ${postId} from favorites:`, error);
+    throw error;
+  }
+}
+
+/**
+ * Get user's favorite posts
+ * @param userId User ID (default to mock user if not provided)
+ */
+export async function getUserFavorites(
+  userId = MOCK_USER_ID
+): Promise<WordPressFavorite[]> {
+  try {
+    const url = `${BASE_URL}/favorites/${userId}`;
+    const response = await axios.get<WordPressFavorite[]>(url);
+    return response.data;
+  } catch (error) {
+    console.error(`Error fetching favorites for user ${userId}:`, error);
+    throw error;
+  }
+}
+
+/**
+ * Set a user's category preference
+ * @param categoryId WordPress category ID
+ * @param isPreferred Whether the user prefers this category
+ * @param userId User ID (default to mock user if not provided)
+ */
+export async function setCategoryPreference(
+  categoryId: number,
+  isPreferred: boolean,
+  userId = MOCK_USER_ID
+): Promise<WordPressCategoryPreference> {
+  try {
+    const url = `${BASE_URL}/category-preferences`;
+    const response = await axios.post<WordPressCategoryPreference>(url, {
+      userId,
+      wpCategoryId: categoryId,
+      isPreferred
+    });
+    return response.data;
+  } catch (error) {
+    console.error(`Error setting preference for category ${categoryId}:`, error);
+    throw error;
+  }
+}
+
+/**
+ * Get user's category preferences
+ * @param userId User ID (default to mock user if not provided)
+ */
+export async function getUserCategoryPreferences(
+  userId = MOCK_USER_ID
+): Promise<WordPressCategoryPreference[]> {
+  try {
+    const url = `${BASE_URL}/category-preferences/${userId}`;
+    const response = await axios.get<WordPressCategoryPreference[]>(url);
+    return response.data;
+  } catch (error) {
+    console.error(`Error fetching category preferences for user ${userId}:`, error);
+    throw error;
+  }
 }
