@@ -287,6 +287,113 @@ export class MemStorage implements IStorage {
       channel: "Chef Mary Jane",
       featured: false
     });
+
+    // Add blog posts
+    const user1 = this.createUser({
+      username: "cannabisexpert",
+      email: "expert@example.com",
+      password: "password123",
+      name: "Cannabis Expert",
+      role: "AUTHOR"
+    });
+
+    this.createBlogPost({
+      title: "The Complete Guide to Cannabis Terpenes",
+      slug: "complete-guide-cannabis-terpenes",
+      content: `
+        <h2>Introduction to Terpenes</h2>
+        <p>Terpenes are aromatic compounds found in many plants and herbs, including cannabis. They're responsible for the distinctive smells and flavors associated with different cannabis strains.</p>
+        
+        <h2>Common Cannabis Terpenes</h2>
+        <ul>
+          <li><strong>Myrcene</strong>: The most abundant terpene in cannabis, myrcene has earthy, musky notes with hints of tropical fruit.</li>
+          <li><strong>Limonene</strong>: As the name suggests, limonene has a citrusy scent and is found in many sativa strains.</li>
+          <li><strong>Pinene</strong>: With a pine-like aroma, this terpene is also found in pine needles and rosemary.</li>
+          <li><strong>Linalool</strong>: This terpene has a floral, lavender-like scent and is known for its calming properties.</li>
+        </ul>
+        
+        <h2>The Entourage Effect</h2>
+        <p>The "entourage effect" refers to how cannabinoids and terpenes work together to enhance and modulate each other's effects. This synergy is why full-spectrum products often provide different effects than isolated compounds.</p>
+      `,
+      excerpt: "Learn about the aromatic compounds that give cannabis its distinctive flavors and may contribute to its effects.",
+      coverImage: "https://images.unsplash.com/photo-1603909071023-c2dfe8f7c3b0?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&h=500",
+      author: "Cannabis Expert",
+      category: "Education",
+      authorId: user1.id,
+      readTime: 5,
+      featured: true
+    });
+
+    this.createBlogPost({
+      title: "How to Choose the Right Cannabis Product for You",
+      slug: "choose-right-cannabis-product",
+      content: `
+        <h2>Understanding Your Needs</h2>
+        <p>Before selecting a cannabis product, consider what you're hoping to achieve. Are you looking for pain relief, help with sleep, relaxation, or creative stimulation?</p>
+        
+        <h2>Different Types of Products</h2>
+        <ul>
+          <li><strong>Flower</strong>: Traditional dried cannabis for smoking or vaporizing. Fast-acting but shorter duration.</li>
+          <li><strong>Edibles</strong>: Food products infused with cannabis. Slower onset but longer-lasting effects.</li>
+          <li><strong>Tinctures</strong>: Liquid extracts taken under the tongue. Moderate onset time and duration.</li>
+          <li><strong>Topicals</strong>: Creams and balms applied directly to the skin for localized relief.</li>
+        </ul>
+        
+        <h2>Start Low and Go Slow</h2>
+        <p>Especially for newcomers, it's important to start with a low dose and gradually increase as needed. This helps avoid uncomfortable experiences and helps you find your optimal dosage.</p>
+      `,
+      excerpt: "Finding the right cannabis product depends on your needs, preferences, and experience level. Here's a guide to help you choose.",
+      coverImage: "https://images.unsplash.com/photo-1587852649481-82d2a8573dcf?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&h=500",
+      author: "Cannabis Expert",
+      category: "Guides",
+      authorId: user1.id,
+      readTime: 7,
+      featured: true
+    });
+
+    this.createBlogPost({
+      title: "Cannabis and Wellness: Beyond the High",
+      slug: "cannabis-wellness-beyond-high",
+      content: `
+        <h2>The Endocannabinoid System</h2>
+        <p>The endocannabinoid system (ECS) is a complex cell-signaling system that plays a role in regulating various functions and processes, including sleep, mood, appetite, memory, and reproduction. Cannabis compounds interact with this system, which is why the plant can have such diverse effects.</p>
+        
+        <h2>CBD for Wellness</h2>
+        <p>Unlike THC, CBD (cannabidiol) doesn't produce psychoactive effects. Many people use CBD products for managing anxiety, inflammation, pain, and sleep issues without the "high" associated with cannabis.</p>
+        
+        <h2>Mindful Consumption</h2>
+        <p>Approaching cannabis with mindfulness means being intentional about when, why, and how you use it. This can help maximize potential benefits while minimizing unwanted effects.</p>
+      `,
+      excerpt: "Cannabis offers more than recreational experiences. Explore how it's being used as part of wellness routines.",
+      coverImage: "https://images.unsplash.com/photo-1523165945512-d8b058e40514?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&h=500",
+      author: "Cannabis Expert",
+      category: "Wellness",
+      authorId: user1.id,
+      readTime: 6,
+      featured: false
+    });
+    
+    this.createBlogPost({
+      title: "Understanding Cannabis Testing and Labeling",
+      slug: "cannabis-testing-labeling",
+      content: `
+        <h2>Why Testing Matters</h2>
+        <p>Cannabis testing ensures that products are safe for consumption and accurately labeled. Testing can identify harmful contaminants like pesticides, heavy metals, and microbes, as well as verify cannabinoid and terpene content.</p>
+        
+        <h2>Reading Cannabis Labels</h2>
+        <p>Modern cannabis product labels include important information like THC and CBD percentages, harvest dates, batch numbers, and testing results. Understanding these labels helps consumers make informed choices about the products they use.</p>
+        
+        <h2>The Future of Cannabis Testing</h2>
+        <p>As regulations evolve and technology improves, cannabis testing is becoming more sophisticated and standardized. This trend will continue to benefit consumers by providing more reliable and detailed information about the products they purchase.</p>
+      `,
+      excerpt: "Learn how to interpret cannabis product labels and why testing is crucial for consumer safety and product quality.",
+      coverImage: "https://images.unsplash.com/photo-1579656592043-a20e25a4aa4b?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&h=500",
+      author: "Cannabis Expert",
+      category: "Education",
+      authorId: user1.id,
+      readTime: 8,
+      featured: false
+    });
   }
 
   // Users

@@ -40,6 +40,17 @@ export default function BlogPage() {
     ? Array.from(new Set(blogPosts.map(post => post.category)))
     : [];
   
+  // Format date safely
+  const formatDate = (dateString: string | Date | null) => {
+    if (!dateString) return 'N/A';
+    const date = new Date(dateString);
+    return date.toLocaleDateString('en-US', { 
+      year: 'numeric', 
+      month: 'long', 
+      day: 'numeric' 
+    });
+  };
+
   // Filter posts based on search query and category
   const filteredPosts = blogPosts
     ? blogPosts.filter(post => {
@@ -101,7 +112,7 @@ export default function BlogPage() {
                     <div className="flex items-center text-xs text-muted-foreground">
                       <span>{post.readTime} min read</span>
                       <span className="mx-2">•</span>
-                      <span>{new Date(post.publishedAt).toLocaleDateString()}</span>
+                      <span>{formatDate(post.publishedAt)}</span>
                     </div>
                   </CardContent>
                 </Card>
@@ -170,7 +181,7 @@ export default function BlogPage() {
                       <div className="flex items-center justify-between mb-2">
                         <Badge>{post.category}</Badge>
                         <span className="text-xs text-muted-foreground">
-                          {new Date(post.publishedAt).toLocaleDateString()}
+                          {formatDate(post.publishedAt)}
                         </span>
                       </div>
                       <h3 className="font-medium text-lg mb-2">{post.title}</h3>

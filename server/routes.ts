@@ -643,7 +643,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
       
       // Sort by most recent and limit to 5
       const recentOrders = orders
-        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+        .sort((a, b) => {
+          // Handle potential null values
+          const dateA = a.createdAt || new Date(0);
+          const dateB = b.createdAt || new Date(0);
+          return dateB.getTime() - dateA.getTime();
+        })
         .slice(0, 5);
       
       res.json(recentOrders);
@@ -837,6 +842,89 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       
       res.json({ success: true });
+    } catch (err) {
+      handleErrors(err as Error, res);
+    }
+  });
+
+  // Blog Routes
+  app.get("/api/blog/posts", async (req: Request, res: Response) => {
+    try {
+      const category = req.query.category as string;
+      const featured = req.query.featured === "true";
+      
+      const filters: { category?: string; featured?: boolean } = {};
+      if (category) filters.category = category;
+      if (req.query.featured !== undefined) filters.featured = featured;
+      
+      const posts = await storage.getBlogPosts(filters);
+      res.json(posts);
+    } catch (err) {
+      handleErrors(err as Error, res);
+    }
+  });
+  
+  app.get("/api/blog/posts/featured", async (req: Request, res: Response) => {
+    try {
+      const featuredPosts = await storage.getBlogPosts({ featured: true });
+      res.json(featuredPosts);
+    } catch (err) {
+      handleErrors(err as Error, res);
+    }
+  });
+  
+  app.get("/api/blog/posts/:slug", async (req: Request, res: Response) => {
+    try {
+      const { slug } = req.params;
+      const post = await storage.getBlogPostBySlug(slug);
+      
+      if (!post) {
+        return res.status(404).json({ error: "Blog post not found" });
+      }
+      
+      res.json(post);
+    } catch (err) {
+      handleErrors(err as Error, res);
+    }
+  });
+  
+  app.get("/api/blog/posts/:postId/comments", async (req: Request, res: Response) => {
+    try {
+      const postId = parseInt(req.params.postId);
+      if (isNaN(postId)) {
+        return res.status(400).json({ error: "Invalid post ID" });
+      }
+      
+      const comments = await storage.getBlogComments(postId);
+      res.json(comments);
+    } catch (err) {
+      handleErrors(err as Error, res);
+    }
+  });
+  
+  app.post("/api/blog/posts/:postId/comments", async (req: Request, res: Response) => {
+    try {
+      const postId = parseInt(req.params.postId);
+      if (isNaN(postId)) {
+        return res.status(400).json({ error: "Invalid post ID" });
+      }
+      
+      const { userId, content } = req.body;
+      
+      // Validate required fields
+      if (!userId || !content) {
+        return res.status(400).json({ 
+          error: "User ID and comment content are required" 
+        });
+      }
+      
+      const comment = await storage.createBlogComment({
+        blogPostId: postId,
+        userId: parseInt(userId),
+        content
+      });
+      
+      res.status(201).json(comment);
     } catch (err) {
       handleErrors(err as Error, res);
     }

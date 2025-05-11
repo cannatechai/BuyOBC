@@ -9,6 +9,8 @@ import ShopPage from "@/pages/ShopPage";
 import RadioPage from "@/pages/RadioPage";
 import LearnPage from "@/pages/LearnPage";
 import ProfilePage from "@/pages/ProfilePage";
+import BlogPage from "@/pages/BlogPage";
+import BlogPostPage from "@/pages/BlogPostPage";
 
 // Supplier pages
 import DashboardPage from "@/pages/supplier/DashboardPage";
@@ -27,6 +29,10 @@ function App() {
     <TooltipProvider>
       <Toaster />
       <Switch>
+        {/* Blog Routes - accessible to all users */}
+        <Route path="/blog" component={BlogPage} />
+        <Route path="/blog/:slug" component={BlogPostPage} />
+        
         {/* Consumer Routes */}
         {userType === "consumer" && (
           <>

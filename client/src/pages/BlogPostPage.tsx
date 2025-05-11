@@ -78,7 +78,8 @@ export default function BlogPostPage() {
   };
   
   // Format date to readable string
-  const formatDate = (dateString: string | Date) => {
+  const formatDate = (dateString: string | Date | null) => {
+    if (!dateString) return 'N/A';
     const date = new Date(dateString);
     return date.toLocaleDateString('en-US', { 
       year: 'numeric', 
@@ -162,7 +163,7 @@ export default function BlogPostPage() {
                 {post.excerpt}
               </p>
               
-              {/* Display post content (formatted with paragraph breaks) */}
+              {/* Display post content as plain text */}
               {post.content.split('\n\n').map((paragraph, index) => (
                 <p key={index}>{paragraph}</p>
               ))}
