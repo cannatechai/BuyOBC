@@ -5,6 +5,7 @@ import {
   orders, Order, InsertOrder,
   orderItems, OrderItem, InsertOrderItem,
   loyalty, Loyalty, InsertLoyalty,
+  loyaltyTiers, LoyaltyTier, InsertLoyaltyTier,
   loyaltyRewards, LoyaltyReward, InsertLoyaltyReward,
   userRewards, UserReward, InsertUserReward,
   radioChannels, RadioChannel, InsertRadioChannel,
@@ -52,9 +53,19 @@ export interface IStorage {
   getUserLoyalty(userId: number): Promise<Loyalty | undefined>;
   createUserLoyalty(loyalty: InsertLoyalty): Promise<Loyalty>;
   updateUserLoyalty(userId: number, points: number): Promise<Loyalty | undefined>;
+  updateUserLifetimePoints(userId: number, points: number): Promise<Loyalty | undefined>;
+  updateUserTier(userId: number, tier: string): Promise<Loyalty | undefined>;
+  
+  // Loyalty Tiers
+  getLoyaltyTiers(): Promise<LoyaltyTier[]>;
+  getLoyaltyTier(id: number): Promise<LoyaltyTier | undefined>;
+  getLoyaltyTierByName(name: string): Promise<LoyaltyTier | undefined>;
+  createLoyaltyTier(tier: InsertLoyaltyTier): Promise<LoyaltyTier>;
+  updateLoyaltyTier(id: number, tier: Partial<InsertLoyaltyTier>): Promise<LoyaltyTier | undefined>;
 
   // Loyalty Rewards
   getLoyaltyRewards(): Promise<LoyaltyReward[]>;
+  getLoyaltyRewardsByTier(tier: string): Promise<LoyaltyReward[]>;
   getLoyaltyReward(id: number): Promise<LoyaltyReward | undefined>;
   createLoyaltyReward(reward: InsertLoyaltyReward): Promise<LoyaltyReward>;
 
@@ -117,6 +128,7 @@ export class MemStorage implements IStorage {
   private orderItems: Map<number, OrderItem>;
   private loyalties: Map<number, Loyalty>;
   private loyaltyRewards: Map<number, LoyaltyReward>;
+  private loyaltyTiers: Map<number, LoyaltyTier>;
   private userRewards: Map<number, UserReward>;
   private radioChannels: Map<number, RadioChannel>;
   private tracks: Map<number, Track>;
@@ -135,6 +147,7 @@ export class MemStorage implements IStorage {
     orderItems: number;
     loyalties: number;
     loyaltyRewards: number;
+    loyaltyTiers: number;
     userRewards: number;
     radioChannels: number;
     tracks: number;
@@ -147,6 +160,7 @@ export class MemStorage implements IStorage {
   };
 
   constructor() {
+    // Initialize maps
     this.users = new Map();
     this.products = new Map();
     this.categories = new Map();
@@ -154,6 +168,7 @@ export class MemStorage implements IStorage {
     this.orderItems = new Map();
     this.loyalties = new Map();
     this.loyaltyRewards = new Map();
+    this.loyaltyTiers = new Map();
     this.userRewards = new Map();
     this.radioChannels = new Map();
     this.tracks = new Map();
@@ -164,6 +179,7 @@ export class MemStorage implements IStorage {
     this.blogPosts = new Map();
     this.blogComments = new Map();
 
+    // Initialize IDs
     this.currentId = {
       users: 1,
       products: 1,
@@ -172,6 +188,130 @@ export class MemStorage implements IStorage {
       orderItems: 1,
       loyalties: 1,
       loyaltyRewards: 1,
+      loyaltyTiers: 1,
+      userRewards: 1,
+      radioChannels: 1,
+      tracks: 1,
+      videos: 1,
+      notifications: 1,
+      analyticsData: 1,
+      inventoryAlerts: 1,
+      blogPosts: 1,
+      blogComments: 1
+    };
+    
+    // Initialize default loyalty tiers directly in the constructor
+    
+    // Bronze tier (entry level)
+    const bronzeId = this.currentId.loyaltyTiers++;
+    this.loyaltyTiers.set(bronzeId, {
+      id: bronzeId,
+      name: "bronze",
+      threshold: 0,
+      pointsMultiplier: 1,
+      birthdayBonus: 100,
+      discountPercent: 0,
+      freeDelivery: false,
+      exclusiveProducts: false,
+      earlyAccess: false,
+      specialEvents: false,
+      createdAt: new Date()
+    });
+    
+    // Silver tier
+    const silverId = this.currentId.loyaltyTiers++;
+    this.loyaltyTiers.set(silverId, {
+      id: silverId,
+      name: "silver",
+      threshold: 1000,
+      pointsMultiplier: 1.25,
+      birthdayBonus: 200,
+      discountPercent: 5,
+      freeDelivery: false,
+      exclusiveProducts: false,
+      earlyAccess: true,
+      specialEvents: false,
+      createdAt: new Date()
+    });
+    
+    // Gold tier
+    const goldId = this.currentId.loyaltyTiers++;
+    this.loyaltyTiers.set(goldId, {
+      id: goldId,
+      name: "gold",
+      threshold: 2500,
+      pointsMultiplier: 1.5,
+      birthdayBonus: 300,
+      discountPercent: 10,
+      freeDelivery: true,
+      exclusiveProducts: true,
+      earlyAccess: true,
+      specialEvents: false,
+      createdAt: new Date()
+    });
+    
+    // Platinum tier (highest level)
+    const platinumId = this.currentId.loyaltyTiers++;
+    this.loyaltyTiers.set(platinumId, {
+      id: platinumId,
+      name: "platinum",
+      threshold: 5000,
+      pointsMultiplier: 2,
+      birthdayBonus: 500,
+      discountPercent: 15,
+      freeDelivery: true,
+      exclusiveProducts: true,
+      earlyAccess: true,
+      specialEvents: true,
+      createdAt: new Date()
+    });
+    
+    // Default loyalty rewards
+    const rewardId1 = this.currentId.loyaltyRewards++;
+    this.loyaltyRewards.set(rewardId1, {
+      id: rewardId1,
+      title: "10% Off Next Order",
+      description: "Get 10% off your next purchase",
+      pointsRequired: 500,
+      icon: "discount",
+      category: "discount",
+      requiredTier: "bronze",
+      createdAt: new Date()
+    });
+    
+    const rewardId2 = this.currentId.loyaltyRewards++;
+    this.loyaltyRewards.set(rewardId2, {
+      id: rewardId2,
+      title: "Free Pre-Roll",
+      description: "Redeem for a free pre-roll with your next purchase",
+      pointsRequired: 1000,
+      icon: "spa",
+      category: "product",
+      requiredTier: "bronze",
+      createdAt: new Date()
+    });
+    
+    const rewardId3 = this.currentId.loyaltyRewards++;
+    this.loyaltyRewards.set(rewardId3, {
+      id: rewardId3,
+      title: "Exclusive Merch",
+      description: "GreenWave t-shirt or hat",
+      pointsRequired: 2000,
+      icon: "style",
+      category: "product",
+      requiredTier: "silver",
+      createdAt: new Date()
+    });
+
+    this.currentId = {
+      users: 1,
+      products: 1,
+      categories: 1,
+      orders: 1,
+      orderItems: 1,
+      loyalties: 1,
+      loyaltyRewards: 1,
+      loyaltyTiers: 1,
       userRewards: 1,
       radioChannels: 1,
       tracks: 1,
@@ -187,6 +327,56 @@ export class MemStorage implements IStorage {
     this.initializeDemoData();
   }
 
+  // Loyalty Tier methods
+  async getLoyaltyTiers(): Promise<LoyaltyTier[]> {
+    return Array.from(this.loyaltyTiers.values());
+  }
+  
+  async getLoyaltyTier(id: number): Promise<LoyaltyTier | undefined> {
+    return this.loyaltyTiers.get(id);
+  }
+  
+  async getLoyaltyTierByName(name: string): Promise<LoyaltyTier | undefined> {
+    return Array.from(this.loyaltyTiers.values()).find(
+      tier => tier.name.toLowerCase() === name.toLowerCase()
+    );
+  }
+  
+  async createLoyaltyTier(tierData: Partial<InsertLoyaltyTier>): Promise<LoyaltyTier> {
+    const id = this.currentId.loyaltyTiers++;
+    const tier: LoyaltyTier = {
+      id,
+      name: tierData.name || 'bronze',
+      threshold: tierData.threshold || 0,
+      pointsMultiplier: tierData.pointsMultiplier || 1,
+      birthdayBonus: tierData.birthdayBonus || 0,
+      discountPercent: tierData.discountPercent || 0,
+      freeDelivery: tierData.freeDelivery || false,
+      exclusiveProducts: tierData.exclusiveProducts || false,
+      earlyAccess: tierData.earlyAccess || false,
+      specialEvents: tierData.specialEvents || false
+    };
+    this.loyaltyTiers.set(id, tier);
+    return tier;
+  }
+  
+  async updateLoyaltyTier(id: number, tierData: Partial<InsertLoyaltyTier>): Promise<LoyaltyTier | undefined> {
+    const tier = this.loyaltyTiers.get(id);
+    
+    if (!tier) return undefined;
+    
+    const updatedTier = { ...tier, ...tierData };
+    this.loyaltyTiers.set(id, updatedTier);
+    return updatedTier;
+  }
+  
+  // Get tier-specific rewards
+  async getLoyaltyRewardsByTier(tier: string): Promise<LoyaltyReward[]> {
+    return Array.from(this.loyaltyRewards.values()).filter(
+      reward => reward.active && (!reward.requiredTier || reward.requiredTier.toLowerCase() === tier.toLowerCase())
+    );
+  }
+  
   private initializeDemoData() {
     // Add initial categories
     const categoryIds = [
@@ -196,13 +386,64 @@ export class MemStorage implements IStorage {
       this.createCategory({ name: "Concentrates", slug: "concentrates" }).id,
       this.createCategory({ name: "Vapes", slug: "vapes" }).id
     ];
+    
+    // Add loyalty tiers
+    this.createLoyaltyTier({
+      name: "bronze",
+      threshold: 0,
+      pointsMultiplier: 1,
+      birthdayBonus: 100,
+      discountPercent: 0,
+      freeDelivery: false,
+      exclusiveProducts: false,
+      earlyAccess: false,
+      specialEvents: false
+    });
+    
+    this.createLoyaltyTier({
+      name: "silver",
+      threshold: 1000,
+      pointsMultiplier: 1.2,
+      birthdayBonus: 200,
+      discountPercent: 5,
+      freeDelivery: false,
+      exclusiveProducts: false,
+      earlyAccess: false,
+      specialEvents: false
+    });
+    
+    this.createLoyaltyTier({
+      name: "gold",
+      threshold: 2500,
+      pointsMultiplier: 1.5,
+      birthdayBonus: 300,
+      discountPercent: 10,
+      freeDelivery: true,
+      exclusiveProducts: false,
+      earlyAccess: true,
+      specialEvents: false
+    });
+    
+    this.createLoyaltyTier({
+      name: "platinum",
+      threshold: 5000,
+      pointsMultiplier: 2,
+      birthdayBonus: 500,
+      discountPercent: 15,
+      freeDelivery: true,
+      exclusiveProducts: true,
+      earlyAccess: true,
+      specialEvents: true
+    });
 
     // Add initial loyalty rewards
+    // Bronze tier rewards (available to all)
     this.createLoyaltyReward({
       title: "10% Off Next Order",
       description: "Get 10% off your next purchase",
       pointsRequired: 500,
-      icon: "card_giftcard",
+      icon: "discount",
+      category: "discount",
       active: true
     });
 
@@ -210,15 +451,41 @@ export class MemStorage implements IStorage {
       title: "Free Pre-Roll",
       description: "Redeem for a free pre-roll with your next purchase",
       pointsRequired: 1000,
-      icon: "card_giftcard",
+      icon: "spa",
+      category: "product",
       active: true
     });
-
+    
+    // Silver tier rewards
     this.createLoyaltyReward({
       title: "Exclusive Merch",
       description: "GreenWave t-shirt or hat",
-      pointsRequired: 2500,
-      icon: "card_giftcard",
+      pointsRequired: 2000,
+      icon: "style",
+      category: "product",
+      requiredTier: "silver",
+      active: true
+    });
+    
+    // Gold tier rewards
+    this.createLoyaltyReward({
+      title: "Early Access To New Products",
+      description: "Special early access to new product launches",
+      pointsRequired: 3000,
+      icon: "new_releases",
+      category: "experience",
+      requiredTier: "gold",
+      active: true
+    });
+    
+    // Platinum tier rewards
+    this.createLoyaltyReward({
+      title: "VIP Experience",
+      description: "VIP tour of our growing facilities with exclusive samples",
+      pointsRequired: 5000,
+      icon: "star",
+      category: "exclusive",
+      requiredTier: "platinum",
       active: true
     });
 
@@ -581,12 +848,15 @@ export class MemStorage implements IStorage {
     );
   }
 
-  async createUserLoyalty(loyaltyData: InsertLoyalty): Promise<Loyalty> {
+  async createUserLoyalty(loyaltyData: Partial<InsertLoyalty>): Promise<Loyalty> {
     const id = this.currentId.loyalties++;
     const now = new Date();
     const loyalty: Loyalty = {
-      ...loyaltyData,
       id,
+      userId: loyaltyData.userId || 0,
+      points: loyaltyData.points || 0,
+      tier: loyaltyData.tier || 'bronze',
+      lifetimePoints: loyaltyData.lifetimePoints || 0,
       createdAt: now,
       updatedAt: now
     };
@@ -608,16 +878,61 @@ export class MemStorage implements IStorage {
       updatedAt: now
     };
     
-    // Update tier based on points
-    if (updatedLoyalty.points >= 5000) {
-      updatedLoyalty.tier = "platinum";
-    } else if (updatedLoyalty.points >= 2500) {
-      updatedLoyalty.tier = "gold";
-    } else if (updatedLoyalty.points >= 1000) {
-      updatedLoyalty.tier = "silver";
-    } else {
-      updatedLoyalty.tier = "bronze";
-    }
+    // Update tier based on lifetime points (after we update them)
+    await this.updateUserLifetimePoints(userId, points);
+    
+    // The tier will be updated by updateUserLifetimePoints
+    this.loyalties.set(loyalty.id, updatedLoyalty);
+    return updatedLoyalty;
+  }
+  
+  async updateUserLifetimePoints(userId: number, points: number): Promise<Loyalty | undefined> {
+    const loyalty = Array.from(this.loyalties.values()).find(
+      (loyalty) => loyalty.userId === userId
+    );
+    
+    if (!loyalty) return undefined;
+    
+    const now = new Date();
+    const lifetimePoints = (loyalty.lifetimePoints || 0) + Math.max(0, points); // Only add positive points to lifetime
+    
+    const updatedLoyalty = { 
+      ...loyalty, 
+      lifetimePoints: lifetimePoints,
+      updatedAt: now
+    };
+    
+    // Determine tier based on lifetime points using tier definitions
+    const tiers = Array.from(this.loyaltyTiers.values())
+      .sort((a, b) => a.threshold - b.threshold);
+    
+    // Find the highest tier the user qualifies for with their lifetime points
+    const newTier = tiers
+      .filter(tier => tier.threshold <= lifetimePoints)
+      .reduce((highest, current) => 
+        current.threshold > highest.threshold ? current : highest, 
+        tiers[0]);
+    
+    // Update tier
+    updatedLoyalty.tier = newTier.name;
+    
+    this.loyalties.set(loyalty.id, updatedLoyalty);
+    return updatedLoyalty;
+  }
+  
+  async updateUserTier(userId: number, tier: string): Promise<Loyalty | undefined> {
+    const loyalty = Array.from(this.loyalties.values()).find(
+      (loyalty) => loyalty.userId === userId
+    );
+    
+    if (!loyalty) return undefined;
+    
+    const now = new Date();
+    const updatedLoyalty = { 
+      ...loyalty, 
+      tier: tier,
+      updatedAt: now
+    };
     
     this.loyalties.set(loyalty.id, updatedLoyalty);
     return updatedLoyalty;
@@ -634,11 +949,20 @@ export class MemStorage implements IStorage {
     return this.loyaltyRewards.get(id);
   }
 
-  async createLoyaltyReward(rewardData: InsertLoyaltyReward): Promise<LoyaltyReward> {
+  async createLoyaltyReward(rewardData: Partial<InsertLoyaltyReward>): Promise<LoyaltyReward> {
     const id = this.currentId.loyaltyRewards++;
     const reward: LoyaltyReward = {
-      ...rewardData,
-      id
+      id,
+      title: rewardData.title || '',
+      description: rewardData.description || '',
+      pointsRequired: rewardData.pointsRequired || 0,
+      icon: rewardData.icon || '',
+      category: rewardData.category || 'discount',
+      requiredTier: rewardData.requiredTier || null,
+      limited: rewardData.limited || false,
+      imageUrl: rewardData.imageUrl || null,
+      active: rewardData.active !== undefined ? rewardData.active : true,
+      validUntil: rewardData.validUntil || null
     };
     this.loyaltyRewards.set(id, reward);
     return reward;
@@ -940,6 +1264,144 @@ export class MemStorage implements IStorage {
       .sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
   }
   
+  // Set up default loyalty tiers for the system
+  private setupDefaultLoyaltyTiers(): void {
+    // Bronze tier (entry level)
+    const bronzeId = this.currentId.loyaltyTiers++;
+    this.loyaltyTiers.set(bronzeId, {
+      id: bronzeId,
+      name: "bronze",
+      threshold: 0,
+      pointsMultiplier: 1,
+      birthdayBonus: 100,
+      discountPercent: 0,
+      freeDelivery: false,
+      exclusiveProducts: false,
+      earlyAccess: false,
+      specialEvents: false,
+      createdAt: new Date()
+    });
+    
+    // Silver tier
+    const silverId = this.currentId.loyaltyTiers++;
+    this.loyaltyTiers.set(silverId, {
+      id: silverId,
+      name: "silver",
+      threshold: 1000,
+      pointsMultiplier: 1.25,
+      birthdayBonus: 200,
+      discountPercent: 5,
+      freeDelivery: false,
+      exclusiveProducts: false,
+      earlyAccess: true,
+      specialEvents: false,
+      createdAt: new Date()
+    });
+    
+    // Gold tier
+    const goldId = this.currentId.loyaltyTiers++;
+    this.loyaltyTiers.set(goldId, {
+      id: goldId,
+      name: "gold",
+      threshold: 2500,
+      pointsMultiplier: 1.5,
+      birthdayBonus: 300,
+      discountPercent: 10,
+      freeDelivery: true,
+      exclusiveProducts: true,
+      earlyAccess: true,
+      specialEvents: false,
+      createdAt: new Date()
+    });
+    
+    // Platinum tier (highest level)
+    const platinumId = this.currentId.loyaltyTiers++;
+    this.loyaltyTiers.set(platinumId, {
+      id: platinumId,
+      name: "platinum",
+      threshold: 5000,
+      pointsMultiplier: 2,
+      birthdayBonus: 500,
+      discountPercent: 15,
+      freeDelivery: true,
+      exclusiveProducts: true,
+      earlyAccess: true,
+      specialEvents: true,
+      createdAt: new Date()
+    });
+    
+    // Add some default rewards too
+    this.setupDefaultLoyaltyRewards();
+  }
+  
+  // Set up default loyalty rewards
+  private setupDefaultLoyaltyRewards(): void {
+    // Basic reward - 10% off
+    const reward1Id = this.currentId.loyaltyRewards++;
+    this.loyaltyRewards.set(reward1Id, {
+      id: reward1Id,
+      title: "10% Off Next Order",
+      description: "Get 10% off your next purchase",
+      pointsRequired: 500,
+      icon: "discount",
+      category: "discount",
+      requiredTier: "bronze",
+      createdAt: new Date()
+    });
+    
+    // Mid-tier reward - Free product
+    const reward2Id = this.currentId.loyaltyRewards++;
+    this.loyaltyRewards.set(reward2Id, {
+      id: reward2Id,
+      title: "Free Pre-Roll",
+      description: "Redeem for a free pre-roll with your next purchase",
+      pointsRequired: 1000,
+      icon: "spa",
+      category: "product",
+      requiredTier: "bronze",
+      createdAt: new Date()
+    });
+    
+    // Higher-tier reward - Exclusive merchandise
+    const reward3Id = this.currentId.loyaltyRewards++;
+    this.loyaltyRewards.set(reward3Id, {
+      id: reward3Id,
+      title: "Exclusive Merch",
+      description: "GreenWave t-shirt or hat of your choice",
+      pointsRequired: 2000,
+      icon: "style",
+      category: "product",
+      requiredTier: "silver",
+      createdAt: new Date()
+    });
+    
+    // Gold tier reward - VIP package
+    const reward4Id = this.currentId.loyaltyRewards++;
+    this.loyaltyRewards.set(reward4Id, {
+      id: reward4Id,
+      title: "VIP Package",
+      description: "Special monthly bundle with premium products",
+      pointsRequired: 3500,
+      icon: "star",
+      category: "product",
+      requiredTier: "gold",
+      createdAt: new Date()
+    });
+    
+    // Platinum tier reward - Private consultation
+    const reward5Id = this.currentId.loyaltyRewards++;
+    this.loyaltyRewards.set(reward5Id, {
+      id: reward5Id,
+      title: "Private Consultation",
+      description: "One-on-one session with our cannabis expert",
+      pointsRequired: 5000,
+      icon: "psychology",
+      category: "service",
+      requiredTier: "platinum",
+      createdAt: new Date()
+    });
+  }
+
   async createBlogComment(commentData: InsertBlogComment): Promise<BlogComment> {
     const id = this.currentId.blogComments++;
     const now = new Date();

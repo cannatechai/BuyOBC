@@ -265,12 +265,69 @@ export async function registerRoutes(app: Express): Promise<Server> {
         type: "order"
       });
       
-      // Update user loyalty points
+      // Update user loyalty points - this is the POS integration
       const loyalty = await storage.getUserLoyalty(orderData.userId);
       if (loyalty) {
-        // Give 10 points for every $1 spent
-        const pointsEarned = Math.floor(orderData.total * 10);
+        // Get the tier information for multiplier
+        const userTier = await storage.getLoyaltyTierByName(loyalty.tier);
+        
+        // Calculate base points (10 points for every $1 spent)
+        const basePoints = Math.floor(orderData.total * 10);
+        
+        // Apply tier multiplier if available
+        const pointsMultiplier = userTier?.pointsMultiplier || 1;
+        const pointsEarned = Math.floor(basePoints * pointsMultiplier);
+        
+        // Update current and lifetime points
         await storage.updateUserLoyalty(orderData.userId, pointsEarned);
+        await storage.updateUserLifetimePoints(orderData.userId, pointsEarned);
+        
+        // Check if user has advanced to a new tier after this purchase
+        const updatedLoyalty = await storage.getUserLoyalty(orderData.userId);
+        
+        // Create notification about points earned
+        let notificationMessage = `You earned ${pointsEarned} points from your purchase! Your tier multiplier: ${pointsMultiplier}x`;
+        
+        // If the tier has changed, add a tier upgrade notification
+        if (updatedLoyalty && updatedLoyalty.tier !== loyalty.tier) {
+          const newTier = await storage.getLoyaltyTierByName(updatedLoyalty.tier);
+          notificationMessage += ` Congratulations! You've advanced to ${updatedLoyalty.tier} tier!`;
+          
+          // Create special tier upgrade notification
+          await storage.createNotification({
+            userId: orderData.userId,
+            title: `Tier Upgraded to ${updatedLoyalty.tier}!`,
+            message: `You've upgraded to ${updatedLoyalty.tier} tier and unlocked new benefits! Your new points multiplier: ${newTier?.pointsMultiplier}x`,
+            read: false,
+            type: "loyalty"
+          });
+        }
+        
+        // Create points earned notification
+        await storage.createNotification({
+          userId: orderData.userId,
+          title: "Loyalty Points Earned",
+          message: notificationMessage,
+          read: false,
+          type: "loyalty"
+        });
+      } else {
+        // Create loyalty account for user if it doesn't exist
+        await storage.createUserLoyalty({
+          userId: orderData.userId,
+          points: Math.floor(orderData.total * 10),
+          tier: "bronze",
+          lifetimePoints: Math.floor(orderData.total * 10)
+        });
+        
+        // Create welcome to loyalty notification
+        await storage.createNotification({
+          userId: orderData.userId,
+          title: "Welcome to GreenWave Rewards!",
+          message: "You've been enrolled in our loyalty program. Earn points with every purchase and unlock exclusive rewards!",
+          read: false,
+          type: "loyalty"
+        });
       }
       
       // Send push notification if FCM token exists
@@ -361,6 +418,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ error: "Loyalty account not found" });
       }
       
+      // Get tier details
+      const userTier = await storage.getLoyaltyTierByName(userLoyalty.tier);
+      
+      // Calculate progress to next tier
+      const tiers = await storage.getLoyaltyTiers();
+      const sortedTiers = tiers.sort((a, b) => a.threshold - b.threshold);
+      const currentTierIndex = sortedTiers.findIndex(t => t.name.toLowerCase() === userLoyalty.tier.toLowerCase());
+      
+      let nextTier = currentTierIndex < sortedTiers.length - 1 ? sortedTiers[currentTierIndex + 1] : null;
+      let pointsToNextTier = 0;
+      
+      if (nextTier) {
+        pointsToNextTier = nextTier.threshold - (userLoyalty.lifetimePoints || 0);
+        if (pointsToNextTier < 0) pointsToNextTier = 0;
+      }
+      
       // Calculate progress to next reward
       const rewards = await storage.getLoyaltyRewards();
       const sortedRewards = rewards.sort((a, b) => a.pointsRequired - b.pointsRequired);
@@ -379,20 +452,49 @@ export async function registerRoutes(app: Express): Promise<Server> {
         nextRewardThreshold = nextReward.pointsRequired;
       }
       
-      // Get user's available rewards
+      // Get user's available rewards based on tier
       const userRewards = await storage.getUserRewards(userId);
-      const availableRewards = sortedRewards.map(reward => ({
-        ...reward,
-        available: userLoyalty.points >= reward.pointsRequired && 
-                 !userRewards.some(ur => ur.rewardId === reward.id && !ur.redeemed)
-      }));
+      const availableRewards = sortedRewards
+        .filter(reward => !reward.requiredTier || reward.requiredTier.toLowerCase() === userLoyalty.tier.toLowerCase())
+        .map(reward => ({
+          ...reward,
+          available: userLoyalty.points >= reward.pointsRequired &&
+            !userRewards.some(ur => ur.rewardId === reward.id && !ur.redeemed)
+        }));
       
       res.json({
         ...userLoyalty,
         pointsToNextReward,
         nextRewardThreshold,
+        tierDetails: userTier,
+        nextTier: nextTier ? {
+          name: nextTier.name,
+          threshold: nextTier.threshold,
+          pointsToNextTier
+        } : null,
         availableRewards
       });
+    } catch (err) {
+      handleErrors(err as Error, res);
+    }
+  });
+  
+  // Get available loyalty tiers
+  app.get("/api/loyalty/tiers", async (req: Request, res: Response) => {
+    try {
+      const tiers = await storage.getLoyaltyTiers();
+      res.json(tiers);
+    } catch (err) {
+      handleErrors(err as Error, res);
+    }
+  });
+  
+  // Get rewards specific to a tier
+  app.get("/api/loyalty/tiers/:tier/rewards", async (req: Request, res: Response) => {
+    try {
+      const tierName = req.params.tier;
+      const rewards = await storage.getLoyaltyRewardsByTier(tierName);
+      res.json(rewards);
     } catch (err) {
       handleErrors(err as Error, res);
     }
