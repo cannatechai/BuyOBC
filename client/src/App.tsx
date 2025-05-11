@@ -11,6 +11,7 @@ import LearnPage from "@/pages/LearnPage";
 import ProfilePage from "@/pages/ProfilePage";
 import BlogPage from "@/pages/BlogPage";
 import BlogPostPage from "@/pages/BlogPostPage";
+import WeedmapsPage from "@/pages/WeedmapsPage";
 
 // Supplier pages
 import DashboardPage from "@/pages/supplier/DashboardPage";
@@ -38,6 +39,7 @@ function App() {
           <>
             <Route path="/" component={HomePage} />
             <Route path="/shop" component={ShopPage} />
+            <Route path="/weedmaps" component={WeedmapsPage} />
             <Route path="/radio" component={RadioPage} />
             <Route path="/learn" component={LearnPage} />
             <Route path="/profile" component={ProfilePage} />

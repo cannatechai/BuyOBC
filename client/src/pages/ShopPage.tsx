@@ -53,14 +53,22 @@ export default function ShopPage() {
             <p className="text-sm text-neutral-dark/70 mb-4">
               Browse our complete menu on Weedmaps for more product information, reviews, and availability.
             </p>
-            <a 
-              href="https://weedmaps.com" 
-              target="_blank" 
-              rel="noopener noreferrer"
-              className="block w-full py-3 text-center bg-primary text-white font-medium rounded-lg hover:bg-primary-light transition"
-            >
-              Open Weedmaps Menu
-            </a>
+            <div className="flex flex-col sm:flex-row gap-3">
+              <a 
+                href="/weedmaps" 
+                className="block w-full py-3 text-center bg-primary text-white font-medium rounded-lg hover:bg-primary-light transition"
+              >
+                View Full Menu
+              </a>
+              <a 
+                href="https://oklahomasbest.wm.store" 
+                target="_blank" 
+                rel="noopener noreferrer"
+                className="block w-full py-3 text-center bg-white border border-primary text-primary font-medium rounded-lg hover:bg-neutral-50 transition"
+              >
+                Open in Weedmaps
+              </a>
+            </div>
           </div>
         </div>
       </div>
