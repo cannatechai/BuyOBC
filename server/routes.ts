@@ -142,6 +142,24 @@ export async function registerRoutes(app: Express): Promise<Server> {
       handleErrors(err as Error, res);
     }
   });
+  
+  app.get("/api/products/recommendations", async (req: Request, res: Response) => {
+    try {
+      // For this demo, we'll use a hardcoded userId since we don't have session
+      // In a real app, we would get the user from session
+      // const userId = req.session?.userId;
+      const userId = 1; // Using demo user
+      
+      // Get limit parameter with default of 5
+      const limit = req.query.limit ? parseInt(req.query.limit as string) : 5;
+      
+      // Get personalized recommendations
+      const recommendations = await storage.getPersonalizedRecommendations(userId, limit);
+      res.json(recommendations);
+    } catch (err) {
+      handleErrors(err as Error, res);
+    }
+  });
 
   app.get("/api/products/categories", async (req: Request, res: Response) => {
     try {

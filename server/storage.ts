@@ -32,6 +32,7 @@ export interface IStorage {
   createProduct(product: InsertProduct): Promise<Product>;
   updateProduct(id: number, product: Partial<InsertProduct>): Promise<Product | undefined>;
   deleteProduct(id: number): Promise<boolean>;
+  getPersonalizedRecommendations(userId: number, limit?: number): Promise<Product[]>;
 
   // Categories
   getCategories(): Promise<Category[]>;
@@ -379,13 +380,132 @@ export class MemStorage implements IStorage {
   
   private initializeDemoData() {
     // Add initial categories
-    const categoryIds = [
-      this.createCategory({ name: "Flower", slug: "flower" }).id,
-      this.createCategory({ name: "Pre-Rolls", slug: "pre-rolls" }).id,
-      this.createCategory({ name: "Edibles", slug: "edibles" }).id,
-      this.createCategory({ name: "Concentrates", slug: "concentrates" }).id,
-      this.createCategory({ name: "Vapes", slug: "vapes" }).id
-    ];
+    const flowerCat = this.createCategory({ name: "Flower", slug: "flower" });
+    const preRollsCat = this.createCategory({ name: "Pre-Rolls", slug: "pre-rolls" });
+    const ediblesCat = this.createCategory({ name: "Edibles", slug: "edibles" });
+    const concentratesCat = this.createCategory({ name: "Concentrates", slug: "concentrates" });
+    const vapesCat = this.createCategory({ name: "Vapes", slug: "vapes" });
+    
+    // Add demo supplier
+    const demoSupplier = this.createUser({
+      username: "greensupplier",
+      email: "supplier@example.com",
+      password: "password123",
+      fullName: "Green Gardens Dispensary",
+      userType: "SUPPLIER",
+      businessName: "Green Gardens Dispensary"
+    });
+    
+    // Add demo products
+    // Flower products
+    this.createProduct({
+      name: "OG Kush",
+      description: "Classic strain with earthy pine and sour lemon scents with woody undertones",
+      price: 45.99,
+      image: "https://images.unsplash.com/photo-1603909223429-69bb7101f420?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&h=400",
+      category: "Flower",
+      strain: "Hybrid",
+      thcContent: 22.5,
+      cbdContent: 0.1,
+      effects: ["Relaxed", "Happy", "Euphoric"],
+      flavors: ["Earthy", "Pine", "Woody"],
+      supplierId: demoSupplier.id,
+      featured: true
+    });
+    
+    this.createProduct({
+      name: "Blue Dream",
+      description: "Sweet berry aroma with full-body relaxation and cerebral invigoration",
+      price: 42.99,
+      image: "https://images.unsplash.com/photo-1536062385159-aff8e0a64ce7?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&h=400",
+      category: "Flower",
+      strain: "Hybrid",
+      thcContent: 18.0,
+      cbdContent: 0.2,
+      effects: ["Creative", "Uplifted", "Relaxed"],
+      flavors: ["Berry", "Sweet", "Herbal"],
+      supplierId: demoSupplier.id,
+      featured: false
+    });
+    
+    this.createProduct({
+      name: "Sour Diesel",
+      description: "Fast-acting strain with energizing, dreamy cerebral effects",
+      price: 48.99,
+      image: "https://pixabay.com/get/g36b33e20db9bdcb0ae671329bf2e326dd7d50e37dd8ec46d4f5e5cc47f7c1a08b94f60b93abbc7b3e33eba359e7e0e7b_1280.jpg",
+      category: "Flower",
+      strain: "Sativa",
+      thcContent: 25.0,
+      cbdContent: 0.2,
+      effects: ["Energetic", "Happy", "Uplifted"],
+      flavors: ["Diesel", "Earthy", "Pungent"],
+      supplierId: demoSupplier.id,
+      featured: true
+    });
+    
+    // Pre-rolls
+    this.createProduct({
+      name: "Gelato Pre-Roll 3-Pack",
+      description: "Perfectly rolled Gelato joints, ideal for sharing",
+      price: 24.99,
+      image: "https://pixabay.com/get/g1c74e70ba7afd6ee8c3b714c2c6686c2f4ef08a2b3c5d1ee5bb0c7aec30d0c24e2a96c9f45eb8ded7d16f91dbc7c4c7a_1280.jpg",
+      category: "Pre-Rolls",
+      strain: "Hybrid",
+      thcContent: 19.5,
+      cbdContent: 0.1,
+      effects: ["Relaxed", "Happy", "Creative"],
+      flavors: ["Sweet", "Citrus", "Earthy"],
+      supplierId: demoSupplier.id,
+      featured: false
+    });
+    
+    // Edibles
+    this.createProduct({
+      name: "Tropical Gummies",
+      description: "Delicious tropical flavored gummies, 10mg THC per piece",
+      price: 28.99,
+      image: "https://pixabay.com/get/g82c2de5f0faa9b8b5b1ba36e493daeb1f9b3c0e2d0abaf9df9c3f8033f3b825b97d18a02efc0d387c8e7b57a4c0f74dd_1280.jpg",
+      category: "Edibles",
+      strain: null,
+      thcContent: 10.0,
+      cbdContent: 1.0,
+      effects: ["Long-lasting", "Body high", "Euphoric"],
+      flavors: ["Tropical", "Sweet", "Fruity"],
+      supplierId: demoSupplier.id,
+      featured: true
+    });
+    
+    // Concentrates
+    this.createProduct({
+      name: "Premium Live Resin",
+      description: "Full-spectrum concentrate with rich terpene profile",
+      price: 54.99,
+      image: "https://pixabay.com/get/gf75e36b72e81e82c2dc7fefecbd31f4a6a0dec9b2d64063a9dd4fcbce90cfb51e3a62bf65b37e4fd6ed73dd3dd80d4f21febaaa18536fcf48fb1b5851a0ee5d9_1280.jpg",
+      category: "Concentrates",
+      strain: "Hybrid",
+      thcContent: 82.0,
+      cbdContent: 0.5,
+      effects: ["Potent", "Flavorful", "Immediate"],
+      flavors: ["Citrus", "Fuel", "Pine"],
+      supplierId: demoSupplier.id,
+      featured: false
+    });
+    
+    // Vapes
+    this.createProduct({
+      name: "Sunset Sherbet Cartridge",
+      description: "510-thread cartridge with full-spectrum oil",
+      price: 39.99,
+      image: "https://pixabay.com/get/gdd0a863f8d3b1b253bd71b500ce094f04c8292bfbac3c712588fddc99a52719e3d5a0ddf05ce9cedb74d395b568bfc522409041815928cd81962763580a14e82_1280.jpg",
+      category: "Vapes",
+      strain: "Hybrid",
+      thcContent: 85.0,
+      cbdContent: 0.0,
+      effects: ["Smooth", "Flavorful", "Discreet"],
+      flavors: ["Sweet", "Berry", "Candy"],
+      supplierId: demoSupplier.id,
+      featured: true
+    });
     
     // Add loyalty tiers
     this.createLoyaltyTier({
@@ -722,6 +842,105 @@ export class MemStorage implements IStorage {
     }
 
     return filteredProducts;
+  }
+  
+  async getPersonalizedRecommendations(userId: number, limit: number = 5): Promise<Product[]> {
+    // Get user's purchase history
+    const userOrders = await this.getOrdersByUser(userId);
+    if (!userOrders.length) {
+      // If no purchase history, return featured products
+      return this.getProducts({ featured: true });
+    }
+
+    // Get all order items from user's orders
+    const orderItemsPromises = userOrders.map(order => this.getOrderItems(order.id));
+    const allOrderItems = await Promise.all(orderItemsPromises);
+    const flattenedOrderItems = allOrderItems.flat();
+
+    // Get purchased product IDs and count purchases for each product
+    const productPurchaseFrequency: Record<number, number> = {};
+    const purchasedProductIds = new Set<number>();
+    
+    flattenedOrderItems.forEach(item => {
+      purchasedProductIds.add(item.productId);
+      if (productPurchaseFrequency[item.productId]) {
+        productPurchaseFrequency[item.productId] += item.quantity;
+      } else {
+        productPurchaseFrequency[item.productId] = item.quantity;
+      }
+    });
+
+    // Get purchased products details
+    const purchasedProducts: Product[] = [];
+    for (const productId of purchasedProductIds) {
+      const product = await this.getProduct(productId);
+      if (product) {
+        purchasedProducts.push(product);
+      }
+    }
+
+    // Extract product categories, strains, effects, and flavors for similarity matching
+    const userPreferences = {
+      categories: new Set<string>(),
+      strains: new Set<string>(),
+      effects: new Set<string>(),
+      flavors: new Set<string>()
+    };
+
+    purchasedProducts.forEach(product => {
+      userPreferences.categories.add(product.category);
+      if (product.strain) userPreferences.strains.add(product.strain);
+      product.effects?.forEach(effect => userPreferences.effects.add(effect));
+      product.flavors?.forEach(flavor => userPreferences.flavors.add(flavor));
+    });
+
+    // Get all products
+    const allProducts = await this.getProducts();
+    
+    // Filter out already purchased products
+    const notPurchasedProducts = allProducts.filter(product => 
+      !purchasedProductIds.has(product.id)
+    );
+
+    // Score products based on similarity to user preferences
+    const scoredProducts = notPurchasedProducts.map(product => {
+      let score = 0;
+      
+      // Category match
+      if (userPreferences.categories.has(product.category)) {
+        score += 3;
+      }
+      
+      // Strain match
+      if (product.strain && userPreferences.strains.has(product.strain)) {
+        score += 2;
+      }
+      
+      // Effects match
+      product.effects?.forEach(effect => {
+        if (userPreferences.effects.has(effect)) {
+          score += 1;
+        }
+      });
+      
+      // Flavors match
+      product.flavors?.forEach(flavor => {
+        if (userPreferences.flavors.has(flavor)) {
+          score += 1;
+        }
+      });
+      
+      return {
+        product,
+        score
+      };
+    });
+
+    // Sort by score (highest first)
+    scoredProducts.sort((a, b) => b.score - a.score);
+    
+    // Return top recommendations
+    return scoredProducts.slice(0, limit).map(item => item.product);
   }
 
   async createProduct(productData: InsertProduct): Promise<Product> {
@@ -1418,6 +1637,129 @@ export class MemStorage implements IStorage {
   
   async deleteBlogComment(id: number): Promise<boolean> {
     return this.blogComments.delete(id);
+  }
+  
+  // Set up demo products
+  private setupDemoProducts(categoryIds: number[]): void {
+    // Add supplier user if we don't have one
+    const demoSupplier = this.createUser({
+      username: "greensupplier",
+      email: "supplier@example.com",
+      password: "password123",
+      fullName: "Green Gardens Dispensary",
+      userType: "SUPPLIER",
+      businessName: "Green Gardens Dispensary"
+    });
+    
+    // Flower products - Category 0
+    this.createProduct({
+      name: "OG Kush",
+      description: "Classic strain with earthy pine and sour lemon scents with woody undertones",
+      price: 45.99,
+      image: "https://images.unsplash.com/photo-1603909223429-69bb7101f420?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&h=400",
+      category: "Flower",
+      strain: "Hybrid",
+      thcContent: 22.5,
+      cbdContent: 0.1,
+      effects: ["Relaxed", "Happy", "Euphoric"],
+      flavors: ["Earthy", "Pine", "Woody"],
+      supplierId: demoSupplier.id,
+      featured: true
+    });
+    
+    this.createProduct({
+      name: "Blue Dream",
+      description: "Sweet berry aroma with full-body relaxation and cerebral invigoration",
+      price: 42.99,
+      image: "https://images.unsplash.com/photo-1536062385159-aff8e0a64ce7?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&h=400",
+      category: "Flower",
+      strain: "Hybrid",
+      thcContent: 18.0,
+      cbdContent: 0.2,
+      effects: ["Creative", "Uplifted", "Relaxed"],
+      flavors: ["Berry", "Sweet", "Herbal"],
+      supplierId: demoSupplier.id,
+      featured: false
+    });
+    
+    this.createProduct({
+      name: "Sour Diesel",
+      description: "Fast-acting strain with energizing, dreamy cerebral effects",
+      price: 48.99,
+      image: "https://pixabay.com/get/g36b33e20db9bdcb0ae671329bf2e326dd7d50e37dd8ec46d4f5e5cc47f7c1a08b94f60b93abbc7b3e33eba359e7e0e7b_1280.jpg",
+      category: "Flower",
+      strain: "Sativa",
+      thcContent: 25.0,
+      cbdContent: 0.2,
+      effects: ["Energetic", "Happy", "Uplifted"],
+      flavors: ["Diesel", "Earthy", "Pungent"],
+      supplierId: demoSupplier.id,
+      featured: true
+    });
+    
+    // Pre-rolls - Category 1
+    this.createProduct({
+      name: "Gelato Pre-Roll 3-Pack",
+      description: "Perfectly rolled Gelato joints, ideal for sharing",
+      price: 24.99,
+      image: "https://pixabay.com/get/g1c74e70ba7afd6ee8c3b714c2c6686c2f4ef08a2b3c5d1ee5bb0c7aec30d0c24e2a96c9f45eb8ded7d16f91dbc7c4c7a_1280.jpg",
+      category: "Pre-Rolls",
+      strain: "Hybrid",
+      thcContent: 19.5,
+      cbdContent: 0.1,
+      effects: ["Relaxed", "Happy", "Creative"],
+      flavors: ["Sweet", "Citrus", "Earthy"],
+      supplierId: demoSupplier.id,
+      featured: false
+    });
+    
+    // Edibles - Category 2
+    this.createProduct({
+      name: "Tropical Gummies",
+      description: "Delicious tropical flavored gummies, 10mg THC per piece",
+      price: 28.99,
+      image: "https://pixabay.com/get/g82c2de5f0faa9b8b5b1ba36e493daeb1f9b3c0e2d0abaf9df9c3f8033f3b825b97d18a02efc0d387c8e7b57a4c0f74dd_1280.jpg",
+      category: "Edibles",
+      strain: null,
+      thcContent: 10.0,
+      cbdContent: 1.0,
+      effects: ["Long-lasting", "Body high", "Euphoric"],
+      flavors: ["Tropical", "Sweet", "Fruity"],
+      supplierId: demoSupplier.id,
+      featured: true
+    });
+    
+    // Concentrates - Category 3
+    this.createProduct({
+      name: "Premium Live Resin",
+      description: "Full-spectrum concentrate with rich terpene profile",
+      price: 54.99,
+      image: "https://pixabay.com/get/gf75e36b72e81e82c2dc7fefecbd31f4a6a0dec9b2d64063a9dd4fcbce90cfb51e3a62bf65b37e4fd6ed73dd3dd80d4f21febaaa18536fcf48fb1b5851a0ee5d9_1280.jpg",
+      category: "Concentrates",
+      strain: "Hybrid",
+      thcContent: 82.0,
+      cbdContent: 0.5,
+      effects: ["Potent", "Flavorful", "Immediate"],
+      flavors: ["Citrus", "Fuel", "Pine"],
+      supplierId: demoSupplier.id,
+      featured: false
+    });
+    
+    // Vapes - Category 4
+    this.createProduct({
+      name: "Sunset Sherbet Cartridge",
+      description: "510-thread cartridge with full-spectrum oil",
+      price: 39.99,
+      image: "https://pixabay.com/get/gdd0a863f8d3b1b253bd71b500ce094f04c8292bfbac3c712588fddc99a52719e3d5a0ddf05ce9cedb74d395b568bfc522409041815928cd81962763580a14e82_1280.jpg",
+      category: "Vapes",
+      strain: "Hybrid",
+      thcContent: 85.0,
+      cbdContent: 0.0,
+      effects: ["Smooth", "Flavorful", "Discreet"],
+      flavors: ["Sweet", "Berry", "Candy"],
+      supplierId: demoSupplier.id,
+      featured: true
+    });
   }
 }
 
