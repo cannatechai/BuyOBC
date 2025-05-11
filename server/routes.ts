@@ -1,0 +1,846 @@
+import type { Express, Request, Response } from "express";
+import { createServer, type Server } from "http";
+import { storage } from "./storage";
+import { ZodError } from "zod";
+import { WebSocketServer } from "ws";
+import { 
+  insertUserSchema, 
+  insertProductSchema,
+  insertOrderSchema,
+  insertOrderItemSchema,
+  insertNotificationSchema,
+  insertLoyaltyRewardSchema
+} from "@shared/schema";
+import { fromZodError } from "zod-validation-error";
+import { weedmapsService } from "./services/weedmapsService";
+import { headsetService } from "./services/headsetService";
+import { firebaseService } from "./services/firebaseService";
+
+export async function registerRoutes(app: Express): Promise<Server> {
+  const httpServer = createServer(app);
+  
+  // Initialize WebSocket server for real-time updates
+  const wss = new WebSocketServer({ server: httpServer });
+  
+  wss.on("connection", (ws) => {
+    ws.on("message", (message) => {
+      console.log("Received message: %s", message);
+    });
+  });
+
+  // Middleware to handle errors
+  const handleErrors = (err: Error, res: Response) => {
+    console.error("API Error:", err);
+    
+    if (err instanceof ZodError) {
+      return res.status(400).json({ 
+        error: "Validation Error", 
+        details: fromZodError(err)
+      });
+    }
+    
+    return res.status(500).json({ 
+      error: "Internal Server Error", 
+      message: err.message 
+    });
+  };
+
+  // Authentication Routes
+  app.post("/api/auth/login", async (req: Request, res: Response) => {
+    try {
+      const { email, password } = req.body;
+      
+      if (!email || !password) {
+        return res.status(400).json({ error: "Email and password are required" });
+      }
+      
+      const user = await storage.getUserByEmail(email);
+      
+      if (!user || user.password !== password) {
+        return res.status(401).json({ error: "Invalid credentials" });
+      }
+      
+      // For demo purposes, we're not implementing real authentication
+      // In a real application, we would use JWT or session-based auth
+      return res.json({ user: { 
+        id: user.id, 
+        email: user.email, 
+        username: user.username,
+        fullName: user.fullName,
+        userType: user.userType,
+        location: user.location,
+        businessName: user.businessName
+      }});
+    } catch (err) {
+      handleErrors(err as Error, res);
+    }
+  });
+
+  app.post("/api/auth/register", async (req: Request, res: Response) => {
+    try {
+      const userData = insertUserSchema.parse(req.body);
+      
+      // Check if user already exists
+      const existingUser = await storage.getUserByEmail(userData.email);
+      if (existingUser) {
+        return res.status(409).json({ error: "User already exists" });
+      }
+      
+      const user = await storage.createUser(userData);
+      
+      // Create loyalty account for consumer users
+      if (userData.userType === "consumer") {
+        await storage.createUserLoyalty({
+          userId: user.id,
+          points: 0,
+          tier: "bronze"
+        });
+      }
+      
+      return res.status(201).json({ 
+        user: { 
+          id: user.id, 
+          email: user.email, 
+          username: user.username,
+          fullName: user.fullName,
+          userType: user.userType,
+          location: user.location,
+          businessName: user.businessName
+        } 
+      });
+    } catch (err) {
+      handleErrors(err as Error, res);
+    }
+  });
+
+  app.post("/api/auth/logout", (req: Request, res: Response) => {
+    // In a real app, this would invalidate the user's session/token
+    res.json({ success: true });
+  });
+
+  // Product Routes
+  app.get("/api/products", async (req: Request, res: Response) => {
+    try {
+      const { category, featured } = req.query;
+      const filters: { category?: string; featured?: boolean } = {};
+      
+      if (category) filters.category = category as string;
+      if (featured !== undefined) filters.featured = featured === "true";
+      
+      const products = await storage.getProducts(filters);
+      res.json(products);
+    } catch (err) {
+      handleErrors(err as Error, res);
+    }
+  });
+
+  app.get("/api/products/featured", async (req: Request, res: Response) => {
+    try {
+      const featuredProducts = await storage.getProducts({ featured: true });
+      res.json(featuredProducts);
+    } catch (err) {
+      handleErrors(err as Error, res);
+    }
+  });
+
+  app.get("/api/products/categories", async (req: Request, res: Response) => {
+    try {
+      const categories = await storage.getCategories();
+      res.json(categories);
+    } catch (err) {
+      handleErrors(err as Error, res);
+    }
+  });
+
+  app.get("/api/products/:id", async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      const product = await storage.getProduct(id);
+      
+      if (!product) {
+        return res.status(404).json({ error: "Product not found" });
+      }
+      
+      res.json(product);
+    } catch (err) {
+      handleErrors(err as Error, res);
+    }
+  });
+
+  app.post("/api/products", async (req: Request, res: Response) => {
+    try {
+      const productData = insertProductSchema.parse(req.body);
+      const product = await storage.createProduct(productData);
+      res.status(201).json(product);
+    } catch (err) {
+      handleErrors(err as Error, res);
+    }
+  });
+
+  app.put("/api/products/:id", async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      const productData = req.body;
+      
+      const product = await storage.updateProduct(id, productData);
+      
+      if (!product) {
+        return res.status(404).json({ error: "Product not found" });
+      }
+      
+      res.json(product);
+    } catch (err) {
+      handleErrors(err as Error, res);
+    }
+  });
+
+  app.delete("/api/products/:id", async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      const success = await storage.deleteProduct(id);
+      
+      if (!success) {
+        return res.status(404).json({ error: "Product not found" });
+      }
+      
+      res.json({ success });
+    } catch (err) {
+      handleErrors(err as Error, res);
+    }
+  });
+
+  // Weedmaps Integration
+  app.get("/api/weedmaps/menu", async (req: Request, res: Response) => {
+    try {
+      const menu = await weedmapsService.getMenu();
+      res.json(menu);
+    } catch (err) {
+      handleErrors(err as Error, res);
+    }
+  });
+
+  // Order Routes
+  app.get("/api/orders", async (req: Request, res: Response) => {
+    try {
+      const userId = parseInt(req.query.userId as string);
+      
+      if (!userId) {
+        return res.status(400).json({ error: "User ID is required" });
+      }
+      
+      const orders = await storage.getOrdersByUser(userId);
+      res.json(orders);
+    } catch (err) {
+      handleErrors(err as Error, res);
+    }
+  });
+
+  app.post("/api/orders", async (req: Request, res: Response) => {
+    try {
+      const orderData = insertOrderSchema.parse(req.body.order);
+      const orderItemsData = req.body.items;
+      
+      if (!orderItemsData || !Array.isArray(orderItemsData) || orderItemsData.length === 0) {
+        return res.status(400).json({ error: "Order items are required" });
+      }
+      
+      const order = await storage.createOrder(orderData);
+      
+      // Create order items
+      const orderItems = [];
+      for (const item of orderItemsData) {
+        const orderItem = await storage.createOrderItem({
+          ...item,
+          orderId: order.id
+        });
+        orderItems.push(orderItem);
+      }
+      
+      // Create notification for user
+      await storage.createNotification({
+        userId: orderData.userId,
+        title: "Order Placed",
+        message: `Your order #${order.id} has been placed successfully.`,
+        read: false,
+        type: "order"
+      });
+      
+      // Update user loyalty points
+      const loyalty = await storage.getUserLoyalty(orderData.userId);
+      if (loyalty) {
+        // Give 10 points for every $1 spent
+        const pointsEarned = Math.floor(orderData.total * 10);
+        await storage.updateUserLoyalty(orderData.userId, pointsEarned);
+      }
+      
+      // Send push notification if FCM token exists
+      const user = await storage.getUser(orderData.userId);
+      if (user?.fcmToken) {
+        await firebaseService.sendPushNotification(
+          user.fcmToken,
+          "Order Placed",
+          `Your order #${order.id} has been placed successfully.`
+        );
+      }
+      
+      res.status(201).json({ order, items: orderItems });
+    } catch (err) {
+      handleErrors(err as Error, res);
+    }
+  });
+
+  app.get("/api/orders/:id", async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      const order = await storage.getOrder(id);
+      
+      if (!order) {
+        return res.status(404).json({ error: "Order not found" });
+      }
+      
+      const orderItems = await storage.getOrderItems(id);
+      
+      res.json({ order, items: orderItems });
+    } catch (err) {
+      handleErrors(err as Error, res);
+    }
+  });
+
+  app.patch("/api/orders/:id/status", async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      const { status } = req.body;
+      
+      if (!status) {
+        return res.status(400).json({ error: "Status is required" });
+      }
+      
+      const order = await storage.updateOrderStatus(id, status);
+      
+      if (!order) {
+        return res.status(404).json({ error: "Order not found" });
+      }
+      
+      // Create notification for user
+      await storage.createNotification({
+        userId: order.userId,
+        title: "Order Updated",
+        message: `Your order #${order.id} has been updated to ${status}.`,
+        read: false,
+        type: "order"
+      });
+      
+      // Send push notification if FCM token exists
+      const user = await storage.getUser(order.userId);
+      if (user?.fcmToken) {
+        await firebaseService.sendPushNotification(
+          user.fcmToken,
+          "Order Updated",
+          `Your order #${order.id} has been updated to ${status}.`
+        );
+      }
+      
+      res.json(order);
+    } catch (err) {
+      handleErrors(err as Error, res);
+    }
+  });
+
+  // Loyalty Routes
+  app.get("/api/loyalty/user", async (req: Request, res: Response) => {
+    try {
+      const userId = parseInt(req.query.userId as string);
+      
+      if (!userId) {
+        return res.status(400).json({ error: "User ID is required" });
+      }
+      
+      const userLoyalty = await storage.getUserLoyalty(userId);
+      
+      if (!userLoyalty) {
+        return res.status(404).json({ error: "Loyalty account not found" });
+      }
+      
+      // Calculate progress to next reward
+      const rewards = await storage.getLoyaltyRewards();
+      const sortedRewards = rewards.sort((a, b) => a.pointsRequired - b.pointsRequired);
+      
+      let nextReward = sortedRewards.find(r => r.pointsRequired > userLoyalty.points);
+      let pointsToNextReward = 0;
+      let nextRewardThreshold = 0;
+      
+      if (nextReward) {
+        pointsToNextReward = nextReward.pointsRequired - userLoyalty.points;
+        nextRewardThreshold = nextReward.pointsRequired;
+      } else if (sortedRewards.length > 0) {
+        // If user has enough points for all rewards, just use the highest one
+        nextReward = sortedRewards[sortedRewards.length - 1];
+        pointsToNextReward = 0;
+        nextRewardThreshold = nextReward.pointsRequired;
+      }
+      
+      // Get user's available rewards
+      const userRewards = await storage.getUserRewards(userId);
+      const availableRewards = sortedRewards.map(reward => ({
+        ...reward,
+        available: userLoyalty.points >= reward.pointsRequired && 
+                 !userRewards.some(ur => ur.rewardId === reward.id && !ur.redeemed)
+      }));
+      
+      res.json({
+        ...userLoyalty,
+        pointsToNextReward,
+        nextRewardThreshold,
+        availableRewards
+      });
+    } catch (err) {
+      handleErrors(err as Error, res);
+    }
+  });
+
+  app.post("/api/loyalty/redeem/:rewardId", async (req: Request, res: Response) => {
+    try {
+      const rewardId = parseInt(req.params.rewardId);
+      const userId = parseInt(req.body.userId);
+      
+      if (!userId) {
+        return res.status(400).json({ error: "User ID is required" });
+      }
+      
+      const userLoyalty = await storage.getUserLoyalty(userId);
+      
+      if (!userLoyalty) {
+        return res.status(404).json({ error: "Loyalty account not found" });
+      }
+      
+      const reward = await storage.getLoyaltyReward(rewardId);
+      
+      if (!reward) {
+        return res.status(404).json({ error: "Reward not found" });
+      }
+      
+      if (userLoyalty.points < reward.pointsRequired) {
+        return res.status(400).json({ error: "Not enough points to redeem this reward" });
+      }
+      
+      // Deduct points
+      await storage.updateUserLoyalty(userId, -reward.pointsRequired);
+      
+      // Create user reward
+      const userReward = await storage.createUserReward({
+        userId,
+        rewardId,
+        redeemed: false
+      });
+      
+      // Create notification
+      await storage.createNotification({
+        userId,
+        title: "Reward Redeemed",
+        message: `You have successfully redeemed ${reward.title}.`,
+        read: false,
+        type: "system"
+      });
+      
+      res.json({
+        success: true,
+        userReward
+      });
+    } catch (err) {
+      handleErrors(err as Error, res);
+    }
+  });
+
+  // Radio Routes
+  app.get("/api/radio/channels", async (req: Request, res: Response) => {
+    try {
+      const channels = await storage.getRadioChannels();
+      res.json(channels);
+    } catch (err) {
+      handleErrors(err as Error, res);
+    }
+  });
+
+  app.get("/api/radio/current", async (req: Request, res: Response) => {
+    try {
+      const channelId = req.query.channelId ? parseInt(req.query.channelId as string) : undefined;
+      
+      const tracks = await storage.getTracks(channelId);
+      
+      if (tracks.length === 0) {
+        return res.status(404).json({ error: "No tracks found for this channel" });
+      }
+      
+      // For simplicity, just return the first track as current
+      const currentTrack = tracks[0];
+      
+      res.json({
+        currentTrack,
+        channelId: channelId || currentTrack.channelId
+      });
+    } catch (err) {
+      handleErrors(err as Error, res);
+    }
+  });
+
+  // Video Routes
+  app.get("/api/videos/featured", async (req: Request, res: Response) => {
+    try {
+      const featuredVideos = await storage.getVideos({ featured: true });
+      res.json(featuredVideos);
+    } catch (err) {
+      handleErrors(err as Error, res);
+    }
+  });
+
+  app.get("/api/videos", async (req: Request, res: Response) => {
+    try {
+      const videos = await storage.getVideos();
+      res.json(videos);
+    } catch (err) {
+      handleErrors(err as Error, res);
+    }
+  });
+
+  app.get("/api/videos/:id", async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      const video = await storage.getVideo(id);
+      
+      if (!video) {
+        return res.status(404).json({ error: "Video not found" });
+      }
+      
+      // Increment view count
+      await storage.updateVideoViews(id);
+      
+      res.json(video);
+    } catch (err) {
+      handleErrors(err as Error, res);
+    }
+  });
+
+  // Notification Routes
+  app.get("/api/notifications", async (req: Request, res: Response) => {
+    try {
+      const userId = parseInt(req.query.userId as string);
+      
+      if (!userId) {
+        return res.status(400).json({ error: "User ID is required" });
+      }
+      
+      const notifications = await storage.getUserNotifications(userId);
+      res.json(notifications);
+    } catch (err) {
+      handleErrors(err as Error, res);
+    }
+  });
+
+  app.post("/api/notifications", async (req: Request, res: Response) => {
+    try {
+      const notificationData = insertNotificationSchema.parse(req.body);
+      const notification = await storage.createNotification(notificationData);
+      
+      // Send push notification if FCM token exists
+      const user = await storage.getUser(notificationData.userId);
+      if (user?.fcmToken) {
+        await firebaseService.sendPushNotification(
+          user.fcmToken,
+          notification.title,
+          notification.message
+        );
+      }
+      
+      res.status(201).json(notification);
+    } catch (err) {
+      handleErrors(err as Error, res);
+    }
+  });
+
+  app.patch("/api/notifications/:id/read", async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      const notification = await storage.markNotificationAsRead(id);
+      
+      if (!notification) {
+        return res.status(404).json({ error: "Notification not found" });
+      }
+      
+      res.json(notification);
+    } catch (err) {
+      handleErrors(err as Error, res);
+    }
+  });
+
+  app.post("/api/notifications/mark-all-read", async (req: Request, res: Response) => {
+    try {
+      const userId = parseInt(req.body.userId);
+      
+      if (!userId) {
+        return res.status(400).json({ error: "User ID is required" });
+      }
+      
+      await storage.markAllNotificationsAsRead(userId);
+      res.json({ success: true });
+    } catch (err) {
+      handleErrors(err as Error, res);
+    }
+  });
+
+  // Supplier Routes
+  app.get("/api/supplier/products", async (req: Request, res: Response) => {
+    try {
+      const supplierId = parseInt(req.query.supplierId as string);
+      
+      if (!supplierId) {
+        return res.status(400).json({ error: "Supplier ID is required" });
+      }
+      
+      const products = await storage.getProducts({ supplierId });
+      res.json(products);
+    } catch (err) {
+      handleErrors(err as Error, res);
+    }
+  });
+
+  app.get("/api/supplier/products/top", async (req: Request, res: Response) => {
+    try {
+      const supplierId = parseInt(req.query.supplierId as string);
+      
+      if (!supplierId) {
+        return res.status(400).json({ error: "Supplier ID is required" });
+      }
+      
+      // For demo, we'll just return all products and sort them
+      // In a real app, this would use sales data to determine top products
+      const products = await storage.getProducts({ supplierId });
+      
+      // Mock sales data for sorting
+      const productsWithSales = products.map(product => ({
+        ...product,
+        salesCount: Math.floor(Math.random() * 2000) + 100
+      }));
+      
+      const topProducts = productsWithSales
+        .sort((a, b) => b.salesCount - a.salesCount)
+        .slice(0, 5);
+      
+      res.json(topProducts);
+    } catch (err) {
+      handleErrors(err as Error, res);
+    }
+  });
+
+  app.get("/api/supplier/orders/recent", async (req: Request, res: Response) => {
+    try {
+      const supplierId = parseInt(req.query.supplierId as string);
+      
+      if (!supplierId) {
+        return res.status(400).json({ error: "Supplier ID is required" });
+      }
+      
+      const orders = await storage.getOrdersBySupplier(supplierId);
+      
+      // Sort by most recent and limit to 5
+      const recentOrders = orders
+        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())
+        .slice(0, 5);
+      
+      res.json(recentOrders);
+    } catch (err) {
+      handleErrors(err as Error, res);
+    }
+  });
+
+  app.get("/api/supplier/analytics/summary", async (req: Request, res: Response) => {
+    try {
+      const supplierId = parseInt(req.query.supplierId as string);
+      
+      if (!supplierId) {
+        return res.status(400).json({ error: "Supplier ID is required" });
+      }
+      
+      // Get today's analytics or create default
+      const today = new Date();
+      const analytics = await storage.getAnalytics(supplierId, today) || {
+        id: 0,
+        supplierId,
+        date: today,
+        totalSales: 4285.00,
+        orders: 57,
+        avgOrderValue: 75.18,
+        headsetData: null
+      };
+      
+      // Get yesterday's analytics for comparison
+      const yesterday = new Date(today);
+      yesterday.setDate(yesterday.getDate() - 1);
+      const yesterdayAnalytics = await storage.getAnalytics(supplierId, yesterday) || {
+        id: 0,
+        supplierId,
+        date: yesterday,
+        totalSales: 3950.25,
+        orders: 50,
+        avgOrderValue: 76.80,
+        headsetData: null
+      };
+      
+      // Calculate changes
+      const salesChange = ((analytics.totalSales - yesterdayAnalytics.totalSales) / yesterdayAnalytics.totalSales) * 100;
+      const ordersChange = ((analytics.orders - yesterdayAnalytics.orders) / yesterdayAnalytics.orders) * 100;
+      const avgOrderValueChange = ((analytics.avgOrderValue - yesterdayAnalytics.avgOrderValue) / yesterdayAnalytics.avgOrderValue) * 100;
+      
+      // Get total inventory count
+      const products = await storage.getProducts({ supplierId });
+      const inventoryItems = products.length;
+      
+      res.json({
+        totalSales: `$${analytics.totalSales.toFixed(2)}`,
+        orders: analytics.orders,
+        avgOrderValue: `$${analytics.avgOrderValue.toFixed(2)}`,
+        inventoryItems,
+        salesChange: parseFloat(salesChange.toFixed(1)),
+        ordersChange: parseFloat(ordersChange.toFixed(1)),
+        avgOrderValueChange: parseFloat(avgOrderValueChange.toFixed(1)),
+        inventoryChange: 0
+      });
+    } catch (err) {
+      handleErrors(err as Error, res);
+    }
+  });
+
+  app.get("/api/supplier/analytics/sales", async (req: Request, res: Response) => {
+    try {
+      const supplierId = parseInt(req.query.supplierId as string);
+      const period = req.query.period as string || "week";
+      
+      if (!supplierId) {
+        return res.status(400).json({ error: "Supplier ID is required" });
+      }
+      
+      // In a real app, we would query sales data for the given period
+      // For demo, we'll use mock data
+      
+      let chartData;
+      
+      if (period === "week") {
+        chartData = {
+          period: "week",
+          labels: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun", "Mon", "Tue"],
+          values: [40, 65, 45, 70, 90, 80, 60, 85, 75]
+        };
+      } else if (period === "month") {
+        chartData = {
+          period: "month",
+          labels: Array.from({ length: 30 }, (_, i) => `${i + 1}`),
+          values: Array.from({ length: 30 }, () => Math.floor(Math.random() * 90) + 10)
+        };
+      } else if (period === "year") {
+        chartData = {
+          period: "year",
+          labels: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+          values: [50, 65, 75, 60, 70, 85, 80, 70, 65, 75, 80, 90]
+        };
+      }
+      
+      // Integrate with Headset analytics if available
+      const headsetData = await headsetService.getSalesData(supplierId, period);
+      
+      if (headsetData) {
+        // Merge Headset data with our data
+        chartData = { ...chartData, headsetData };
+      }
+      
+      res.json(chartData);
+    } catch (err) {
+      handleErrors(err as Error, res);
+    }
+  });
+
+  app.get("/api/supplier/inventory/alerts", async (req: Request, res: Response) => {
+    try {
+      const supplierId = parseInt(req.query.supplierId as string);
+      
+      if (!supplierId) {
+        return res.status(400).json({ error: "Supplier ID is required" });
+      }
+      
+      const alerts = await storage.getInventoryAlerts(supplierId);
+      
+      // Format alerts for display
+      const formattedAlerts = alerts.map(alert => {
+        let iconColor = alert.type === "low-stock" ? "text-error" : "text-warning";
+        let icon = alert.type === "low-stock" ? "warning" : "schedule";
+        
+        return {
+          ...alert,
+          title: alert.type === "low-stock" ? "Low Stock Alert" : "Expiration Alert",
+          description: alert.message,
+          icon,
+          iconColor
+        };
+      });
+      
+      res.json(formattedAlerts);
+    } catch (err) {
+      handleErrors(err as Error, res);
+    }
+  });
+
+  app.post("/api/supplier/inventory/alerts/:id/restock", async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      const alert = await storage.resolveInventoryAlert(id);
+      
+      if (!alert) {
+        return res.status(404).json({ error: "Alert not found" });
+      }
+      
+      // In a real app, we might trigger a restock order here
+      // For demo, just mark the alert as resolved
+      
+      res.json({ success: true });
+    } catch (err) {
+      handleErrors(err as Error, res);
+    }
+  });
+
+  app.post("/api/supplier/inventory/alerts/:id/view", async (req: Request, res: Response) => {
+    try {
+      const id = parseInt(req.params.id);
+      const alert = await storage.resolveInventoryAlert(id);
+      
+      if (!alert) {
+        return res.status(404).json({ error: "Alert not found" });
+      }
+      
+      res.json({ success: true });
+    } catch (err) {
+      handleErrors(err as Error, res);
+    }
+  });
+
+  // Push Notification Registration
+  app.post("/api/push/register", async (req: Request, res: Response) => {
+    try {
+      const { userId, fcmToken } = req.body;
+      
+      if (!userId || !fcmToken) {
+        return res.status(400).json({ error: "User ID and FCM token are required" });
+      }
+      
+      // Update user with FCM token
+      const user = await storage.updateUser(userId, { fcmToken });
+      
+      if (!user) {
+        return res.status(404).json({ error: "User not found" });
+      }
+      
+      res.json({ success: true });
+    } catch (err) {
+      handleErrors(err as Error, res);
+    }
+  });
+
+  return httpServer;
+}

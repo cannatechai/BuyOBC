@@ -1,0 +1,59 @@
+import { useAuth } from "./context/AuthContext";
+import { Route, Switch } from "wouter";
+import { Toaster } from "@/components/ui/toaster";
+import { TooltipProvider } from "@/components/ui/tooltip";
+
+// Consumer pages
+import HomePage from "@/pages/HomePage";
+import ShopPage from "@/pages/ShopPage";
+import RadioPage from "@/pages/RadioPage";
+import LearnPage from "@/pages/LearnPage";
+import ProfilePage from "@/pages/ProfilePage";
+
+// Supplier pages
+import DashboardPage from "@/pages/supplier/DashboardPage";
+import InventoryPage from "@/pages/supplier/InventoryPage";
+import OrdersPage from "@/pages/supplier/OrdersPage";
+import AnalyticsPage from "@/pages/supplier/AnalyticsPage";
+import SettingsPage from "@/pages/supplier/SettingsPage";
+
+// 404 page
+import NotFound from "@/pages/not-found";
+
+function App() {
+  const { userType } = useAuth();
+  
+  return (
+    <TooltipProvider>
+      <Toaster />
+      <Switch>
+        {/* Consumer Routes */}
+        {userType === "consumer" && (
+          <>
+            <Route path="/" component={HomePage} />
+            <Route path="/shop" component={ShopPage} />
+            <Route path="/radio" component={RadioPage} />
+            <Route path="/learn" component={LearnPage} />
+            <Route path="/profile" component={ProfilePage} />
+          </>
+        )}
+        
+        {/* Supplier Routes */}
+        {userType === "supplier" && (
+          <>
+            <Route path="/" component={DashboardPage} />
+            <Route path="/inventory" component={InventoryPage} />
+            <Route path="/orders" component={OrdersPage} />
+            <Route path="/analytics" component={AnalyticsPage} />
+            <Route path="/settings" component={SettingsPage} />
+          </>
+        )}
+        
+        {/* Fallback to 404 */}
+        <Route component={NotFound} />
+      </Switch>
+    </TooltipProvider>
+  );
+}
+
+export default App;
