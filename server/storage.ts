@@ -2342,47 +2342,47 @@ class HybridStorage implements IStorage {
 
   // Add WordPress-specific methods that bypass memStorage
   async getWpComments(wpPostId: number): Promise<any[]> {
-    return this.dbStorage.getWpComments(wpPostId);
+    return this.wpDbStorage.getWpComments(wpPostId);
   }
 
   async createWpComment(comment: any): Promise<any> {
-    return this.dbStorage.createWpComment(comment);
+    return this.wpDbStorage.createWpComment(comment);
   }
 
   async updateWpComment(id: number, comment: any): Promise<any> {
-    return this.dbStorage.updateWpComment(id, comment);
+    return this.wpDbStorage.updateWpComment(id, comment);
   }
 
   async deleteWpComment(id: number): Promise<boolean> {
-    return this.dbStorage.deleteWpComment(id);
+    return this.wpDbStorage.deleteWpComment(id);
   }
 
   async getWpReadingHistory(userId: number): Promise<any[]> {
-    return this.dbStorage.getWpReadingHistory(userId);
+    return this.wpDbStorage.getWpReadingHistory(userId);
   }
 
   async addWpReadingHistoryEntry(entry: any): Promise<any> {
-    return this.dbStorage.addWpReadingHistoryEntry(entry);
+    return this.wpDbStorage.addWpReadingHistoryEntry(entry);
   }
 
   async getWpFavorites(userId: number): Promise<any[]> {
-    return this.dbStorage.getWpFavorites(userId);
+    return this.wpDbStorage.getWpFavorites(userId);
   }
 
   async addWpFavorite(favorite: any): Promise<any> {
-    return this.dbStorage.addWpFavorite(favorite);
+    return this.wpDbStorage.addWpFavorite(favorite);
   }
 
   async removeWpFavorite(userId: number, wpPostId: number): Promise<boolean> {
-    return this.dbStorage.removeWpFavorite(userId, wpPostId);
+    return this.wpDbStorage.removeWpFavorite(userId, wpPostId);
   }
 
   async getWpCategoryPreferences(userId: number): Promise<any[]> {
-    return this.dbStorage.getWpCategoryPreferences(userId);
+    return this.wpDbStorage.getWpCategoryPreferences(userId);
   }
 
   async updateWpCategoryPreference(preference: any): Promise<any> {
-    return this.dbStorage.updateWpCategoryPreference(preference);
+    return this.wpDbStorage.updateWpCategoryPreference(preference);
   }
 }
 
