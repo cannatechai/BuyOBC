@@ -21,6 +21,42 @@ import {
 import { db } from "./db";
 import { eq, and, desc, like, sql } from "drizzle-orm";
 
+// Types for WordPress integration
+export interface WpCommentType {
+  id: number;
+  userId: number;
+  wpPostId: number;
+  content: string;
+  createdAt: Date;
+  updatedAt?: Date;
+  user?: User;
+}
+
+export interface WpReadingHistoryType {
+  id: number;
+  userId: number;
+  wpPostId: number;
+  readAt: Date;
+  user?: User;
+}
+
+export interface WpFavoriteType {
+  id: number;
+  userId: number;
+  wpPostId: number;
+  addedAt: Date;
+  user?: User;
+}
+
+export interface WpCategoryPreferenceType {
+  id: number;
+  userId: number;
+  wpCategoryId: number;
+  isPreferred: boolean;
+  updatedAt: Date;
+  user?: User;
+}
+
 export interface IStorage {
   // Users
   getUser(id: number): Promise<User | undefined>;
@@ -28,6 +64,22 @@ export interface IStorage {
   getUserByEmail(email: string): Promise<User | undefined>;
   createUser(user: InsertUser): Promise<User>;
   updateUser(id: number, user: Partial<InsertUser>): Promise<User | undefined>;
+  
+  // WordPress Integration Methods
+  getWpComments?(wpPostId: number): Promise<WpCommentType[]>;
+  createWpComment?(comment: { userId: number, wpPostId: number, content: string }): Promise<WpCommentType>;
+  updateWpComment?(id: number, comment: { content: string }): Promise<WpCommentType | undefined>;
+  deleteWpComment?(id: number): Promise<boolean>;
+  
+  getWpReadingHistory?(userId: number): Promise<WpReadingHistoryType[]>;
+  addWpReadingHistoryEntry?(entry: { userId: number, wpPostId: number }): Promise<WpReadingHistoryType>;
+  
+  getWpFavorites?(userId: number): Promise<WpFavoriteType[]>;
+  addWpFavorite?(favorite: { userId: number, wpPostId: number }): Promise<WpFavoriteType>;
+  removeWpFavorite?(userId: number, wpPostId: number): Promise<boolean>;
+  
+  getWpCategoryPreferences?(userId: number): Promise<WpCategoryPreferenceType[]>;
+  updateWpCategoryPreference?(preference: { userId: number, wpCategoryId: number, isPreferred: boolean }): Promise<WpCategoryPreferenceType>;
 
   // Products
   getProduct(id: number): Promise<Product | undefined>;
@@ -1768,9 +1820,7 @@ export class MemStorage implements IStorage {
 
 // Let's continue with the existing storage implementation
 
-export class DatabaseStorage implements IStorage {
-  // Implement all the methods from the MemStorage class but using the database
-
+export class WordPressDbStorage {
   // User methods
   async getUser(id: number): Promise<User | undefined> {
     const [user] = await db.select().from(users).where(eq(users.id, id));
@@ -1801,25 +1851,46 @@ export class DatabaseStorage implements IStorage {
     return user;
   }
 
-  // WordPress-specific methods
-  async getWpComments(wpPostId: number): Promise<any[]> {
-    return db.select().from(wpComments)
-      .where(eq(wpComments.wpPostId, wpPostId))
-      .orderBy(desc(wpComments.createdAt));
+  // WordPress comments methods
+  async getWpComments(wpPostId: number): Promise<WpCommentType[]> {
+    const comments = await db.select({
+      id: wpComments.id,
+      userId: wpComments.userId,
+      wpPostId: wpComments.wpPostId,
+      content: wpComments.content,
+      createdAt: wpComments.createdAt,
+      updatedAt: wpComments.updatedAt
+    })
+    .from(wpComments)
+    .where(eq(wpComments.wpPostId, wpPostId))
+    .orderBy(desc(wpComments.createdAt));
+    
+    return comments;
   }
 
-  async createWpComment(comment: any): Promise<any> {
-    const [newComment] = await db.insert(wpComments).values(comment).returning();
+  async createWpComment(comment: { userId: number, wpPostId: number, content: string }): Promise<WpCommentType> {
+    const [newComment] = await db.insert(wpComments)
+      .values({
+        userId: comment.userId,
+        wpPostId: comment.wpPostId,
+        content: comment.content
+      })
+      .returning();
+    
     return newComment;
   }
 
-  async updateWpComment(id: number, comment: any): Promise<any> {
-    const [updated] = await db
+  async updateWpComment(id: number, comment: { content: string }): Promise<WpCommentType | undefined> {
+    const [updatedComment] = await db
       .update(wpComments)
-      .set(comment)
+      .set({
+        content: comment.content,
+        updatedAt: new Date()
+      })
       .where(eq(wpComments.id, id))
       .returning();
-    return updated;
+    
+    return updatedComment;
   }
 
   async deleteWpComment(id: number): Promise<boolean> {
@@ -1827,25 +1898,55 @@ export class DatabaseStorage implements IStorage {
     return true;
   }
 
-  async getWpReadingHistory(userId: number): Promise<any[]> {
-    return db.select().from(wpReadingHistory)
-      .where(eq(wpReadingHistory.userId, userId))
-      .orderBy(desc(wpReadingHistory.readAt));
+  // Reading history methods
+  async getWpReadingHistory(userId: number): Promise<WpReadingHistoryType[]> {
+    const history = await db.select({
+      id: wpReadingHistory.id,
+      userId: wpReadingHistory.userId,
+      wpPostId: wpReadingHistory.wpPostId,
+      readAt: wpReadingHistory.readAt
+    })
+    .from(wpReadingHistory)
+    .where(eq(wpReadingHistory.userId, userId))
+    .orderBy(desc(wpReadingHistory.readAt));
+    
+    return history;
   }
 
-  async addWpReadingHistoryEntry(entry: any): Promise<any> {
-    const [newEntry] = await db.insert(wpReadingHistory).values(entry).returning();
+  async addWpReadingHistoryEntry(entry: { userId: number, wpPostId: number }): Promise<WpReadingHistoryType> {
+    const [newEntry] = await db.insert(wpReadingHistory)
+      .values({
+        userId: entry.userId,
+        wpPostId: entry.wpPostId
+      })
+      .returning();
+    
     return newEntry;
   }
 
-  async getWpFavorites(userId: number): Promise<any[]> {
-    return db.select().from(wpFavorites)
-      .where(eq(wpFavorites.userId, userId))
-      .orderBy(desc(wpFavorites.addedAt));
+  // Favorites methods
+  async getWpFavorites(userId: number): Promise<WpFavoriteType[]> {
+    const favorites = await db.select({
+      id: wpFavorites.id,
+      userId: wpFavorites.userId,
+      wpPostId: wpFavorites.wpPostId,
+      addedAt: wpFavorites.addedAt
+    })
+    .from(wpFavorites)
+    .where(eq(wpFavorites.userId, userId))
+    .orderBy(desc(wpFavorites.addedAt));
+    
+    return favorites;
   }
 
-  async addWpFavorite(favorite: any): Promise<any> {
-    const [newFavorite] = await db.insert(wpFavorites).values(favorite).returning();
+  async addWpFavorite(favorite: { userId: number, wpPostId: number }): Promise<WpFavoriteType> {
+    const [newFavorite] = await db.insert(wpFavorites)
+      .values({
+        userId: favorite.userId,
+        wpPostId: favorite.wpPostId
+      })
+      .returning();
+    
     return newFavorite;
   }
 
@@ -1860,14 +1961,29 @@ export class DatabaseStorage implements IStorage {
     return true;
   }
 
-  async getWpCategoryPreferences(userId: number): Promise<any[]> {
-    return db.select().from(wpCategoryPreferences)
-      .where(eq(wpCategoryPreferences.userId, userId));
+  // Category preferences methods
+  async getWpCategoryPreferences(userId: number): Promise<WpCategoryPreferenceType[]> {
+    const preferences = await db.select({
+      id: wpCategoryPreferences.id,
+      userId: wpCategoryPreferences.userId,
+      wpCategoryId: wpCategoryPreferences.wpCategoryId,
+      isPreferred: wpCategoryPreferences.isPreferred,
+      updatedAt: wpCategoryPreferences.updatedAt
+    })
+    .from(wpCategoryPreferences)
+    .where(eq(wpCategoryPreferences.userId, userId));
+    
+    return preferences;
   }
 
-  async updateWpCategoryPreference(preference: any): Promise<any> {
+  async updateWpCategoryPreference(preference: { 
+    userId: number, 
+    wpCategoryId: number, 
+    isPreferred: boolean 
+  }): Promise<WpCategoryPreferenceType> {
     // Check if the preference exists
-    const [existing] = await db.select().from(wpCategoryPreferences)
+    const [existing] = await db.select()
+      .from(wpCategoryPreferences)
       .where(
         and(
           eq(wpCategoryPreferences.userId, preference.userId),
@@ -1878,54 +1994,101 @@ export class DatabaseStorage implements IStorage {
     if (existing) {
       const [updated] = await db
         .update(wpCategoryPreferences)
-        .set({ isPreferred: preference.isPreferred, updatedAt: new Date() })
+        .set({ 
+          isPreferred: preference.isPreferred, 
+          updatedAt: new Date() 
+        })
         .where(eq(wpCategoryPreferences.id, existing.id))
         .returning();
       return updated;
     } else {
-      const [newPreference] = await db.insert(wpCategoryPreferences).values(preference).returning();
+      const [newPreference] = await db.insert(wpCategoryPreferences)
+        .values({
+          userId: preference.userId,
+          wpCategoryId: preference.wpCategoryId,
+          isPreferred: preference.isPreferred
+        })
+        .returning();
       return newPreference;
     }
   }
-
-  // NOTE: This is just a small subset of the implementation. 
-  // For the WordPress integration, we're focusing on the WordPress-specific tables.
-  // The rest of the methods would need to be implemented similarly.
-
-  // For now, we'll create a hybrid storage that implements WordPress functionality
-  // with the database and falls back to memory storage for the rest
 }
 
 // Create a hybrid storage solution that uses the database for WordPress features
 // and in-memory storage for other functionality until we migrate everything
 class HybridStorage implements IStorage {
-  private dbStorage: DatabaseStorage;
+  private wpDbStorage: WordPressDbStorage;
   private memStorage: MemStorage;
 
   constructor() {
-    this.dbStorage = new DatabaseStorage();
+    this.wpDbStorage = new WordPressDbStorage();
     this.memStorage = new MemStorage();
   }
 
   // User methods
   async getUser(id: number): Promise<User | undefined> {
-    return this.dbStorage.getUser(id);
+    return this.wpDbStorage.getUser(id);
   }
 
   async getUserByUsername(username: string): Promise<User | undefined> {
-    return this.dbStorage.getUserByUsername(username);
+    return this.wpDbStorage.getUserByUsername(username);
   }
 
   async getUserByEmail(email: string): Promise<User | undefined> {
-    return this.dbStorage.getUserByEmail(email);
+    return this.wpDbStorage.getUserByEmail(email);
   }
 
   async createUser(user: InsertUser): Promise<User> {
-    return this.dbStorage.createUser(user);
+    return this.wpDbStorage.createUser(user);
   }
 
   async updateUser(id: number, user: Partial<InsertUser>): Promise<User | undefined> {
-    return this.dbStorage.updateUser(id, user);
+    return this.wpDbStorage.updateUser(id, user);
+  }
+  
+  // WordPress integration methods
+  async getWpComments(wpPostId: number): Promise<WpCommentType[]> {
+    return this.wpDbStorage.getWpComments(wpPostId);
+  }
+  
+  async createWpComment(comment: { userId: number, wpPostId: number, content: string }): Promise<WpCommentType> {
+    return this.wpDbStorage.createWpComment(comment);
+  }
+  
+  async updateWpComment(id: number, comment: { content: string }): Promise<WpCommentType | undefined> {
+    return this.wpDbStorage.updateWpComment(id, comment);
+  }
+  
+  async deleteWpComment(id: number): Promise<boolean> {
+    return this.wpDbStorage.deleteWpComment(id);
+  }
+  
+  async getWpReadingHistory(userId: number): Promise<WpReadingHistoryType[]> {
+    return this.wpDbStorage.getWpReadingHistory(userId);
+  }
+  
+  async addWpReadingHistoryEntry(entry: { userId: number, wpPostId: number }): Promise<WpReadingHistoryType> {
+    return this.wpDbStorage.addWpReadingHistoryEntry(entry);
+  }
+  
+  async getWpFavorites(userId: number): Promise<WpFavoriteType[]> {
+    return this.wpDbStorage.getWpFavorites(userId);
+  }
+  
+  async addWpFavorite(favorite: { userId: number, wpPostId: number }): Promise<WpFavoriteType> {
+    return this.wpDbStorage.addWpFavorite(favorite);
+  }
+  
+  async removeWpFavorite(userId: number, wpPostId: number): Promise<boolean> {
+    return this.wpDbStorage.removeWpFavorite(userId, wpPostId);
+  }
+  
+  async getWpCategoryPreferences(userId: number): Promise<WpCategoryPreferenceType[]> {
+    return this.wpDbStorage.getWpCategoryPreferences(userId);
+  }
+  
+  async updateWpCategoryPreference(preference: { userId: number, wpCategoryId: number, isPreferred: boolean }): Promise<WpCategoryPreferenceType> {
+    return this.wpDbStorage.updateWpCategoryPreference(preference);
   }
 
   // For all the other methods, delegate to memStorage
