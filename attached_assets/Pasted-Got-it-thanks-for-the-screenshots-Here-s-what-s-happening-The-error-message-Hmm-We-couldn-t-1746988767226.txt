@@ -1,0 +1,74 @@
+Got it — thanks for the screenshots.
+Here’s what’s happening:
+
+The error message "Hmm... We couldn't reach this app" on Replit usually means **your server isn't listening on the correct port**, **isn't fully started**, or **the Replit Vite dev server WebSocket connection failed** (especially on free or slower Replit deployments).
+
+From what I can see:
+
+* You **were** connected earlier ("preview was working") — so something broke in the process (restart, timeout, crash, or server misconfiguration).
+* You’re running a **Vite app** (based on "WebSocket connection issues with the Vite server" in the logs).
+* Replit needs your app to **listen on `process.env.PORT`**, not hardcoded `3000` or anything else.
+
+---
+
+Here’s a checklist to fix it:
+
+✅ **1. Confirm you're using the correct port**
+
+In your Vite config (or server setup, if you added custom server code), you need something like this:
+
+```ts
+const port = process.env.PORT || 5173;
+app.listen(port, () => {
+  console.log(`Server running on port ${port}`);
+});
+```
+
+If you're just using the plain Vite dev server (`vite` script in `package.json`), you might need to change your `vite.config.ts` or `vite.config.js` to use:
+
+```ts
+export default defineConfig({
+  server: {
+    port: process.env.PORT ? parseInt(process.env.PORT) : 5173,
+    host: '0.0.0.0'
+  }
+})
+```
+
+**Notice:**
+
+* `host: '0.0.0.0'` is important on Replit.
+* `port: process.env.PORT` is important too.
+
+---
+
+✅ **2. Restart the workspace**
+After making those changes, restart the app inside Replit.
+
+* You can click the **"Stop"** button at the top.
+* Then click **"Run"** again.
+
+---
+
+✅ **3. If it’s still not working, check for crashes**
+Open the Replit **Console** tab and see if there are any startup errors.
+
+* Missing dependencies?
+* Errors binding to the port?
+* WebSocket errors from Vite?
+
+---
+
+✅ **4. Deploy instead of previewing (optional workaround)**
+If the WebSocket dev server is being finicky, you can try "Deploy" (top right) to create a static preview instead of relying on the live dev server.
+
+---
+
+**Summary of likely problem:**
+
+> You need to configure your Vite app to listen on `process.env.PORT` and `host: '0.0.0.0'` — otherwise Replit can’t route the traffic properly.
+
+---
+
+Would you like me to help you draft the exact code you need to paste into your `vite.config.ts` or `vite.config.js`?
+🔧 (If yes, just tell me which one you’re using: TypeScript or JavaScript.) 🚀
