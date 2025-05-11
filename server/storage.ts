@@ -15,8 +15,11 @@ import {
   analytics, Analytics, InsertAnalytics,
   inventoryAlerts, InventoryAlert, InsertInventoryAlert,
   blogPosts, BlogPost, InsertBlogPost,
-  blogComments, BlogComment, InsertBlogComment
+  blogComments, BlogComment, InsertBlogComment,
+  wpComments, wpReadingHistory, wpFavorites, wpCategoryPreferences
 } from "@shared/schema";
+import { db } from "./db";
+import { eq, and, desc, like, sql } from "drizzle-orm";
 
 export interface IStorage {
   // Users
@@ -1763,4 +1766,461 @@ export class MemStorage implements IStorage {
   }
 }
 
-export const storage = new MemStorage();
+// Let's continue with the existing storage implementation
+
+export class DatabaseStorage implements IStorage {
+  // Implement all the methods from the MemStorage class but using the database
+
+  // User methods
+  async getUser(id: number): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.id, id));
+    return user;
+  }
+
+  async getUserByUsername(username: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.username, username));
+    return user;
+  }
+
+  async getUserByEmail(email: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.email, email));
+    return user;
+  }
+
+  async createUser(userData: InsertUser): Promise<User> {
+    const [user] = await db.insert(users).values(userData).returning();
+    return user;
+  }
+
+  async updateUser(id: number, userData: Partial<InsertUser>): Promise<User | undefined> {
+    const [user] = await db
+      .update(users)
+      .set(userData)
+      .where(eq(users.id, id))
+      .returning();
+    return user;
+  }
+
+  // WordPress-specific methods
+  async getWpComments(wpPostId: number): Promise<any[]> {
+    return db.select().from(wpComments)
+      .where(eq(wpComments.wpPostId, wpPostId))
+      .orderBy(desc(wpComments.createdAt));
+  }
+
+  async createWpComment(comment: any): Promise<any> {
+    const [newComment] = await db.insert(wpComments).values(comment).returning();
+    return newComment;
+  }
+
+  async updateWpComment(id: number, comment: any): Promise<any> {
+    const [updated] = await db
+      .update(wpComments)
+      .set(comment)
+      .where(eq(wpComments.id, id))
+      .returning();
+    return updated;
+  }
+
+  async deleteWpComment(id: number): Promise<boolean> {
+    await db.delete(wpComments).where(eq(wpComments.id, id));
+    return true;
+  }
+
+  async getWpReadingHistory(userId: number): Promise<any[]> {
+    return db.select().from(wpReadingHistory)
+      .where(eq(wpReadingHistory.userId, userId))
+      .orderBy(desc(wpReadingHistory.readAt));
+  }
+
+  async addWpReadingHistoryEntry(entry: any): Promise<any> {
+    const [newEntry] = await db.insert(wpReadingHistory).values(entry).returning();
+    return newEntry;
+  }
+
+  async getWpFavorites(userId: number): Promise<any[]> {
+    return db.select().from(wpFavorites)
+      .where(eq(wpFavorites.userId, userId))
+      .orderBy(desc(wpFavorites.addedAt));
+  }
+
+  async addWpFavorite(favorite: any): Promise<any> {
+    const [newFavorite] = await db.insert(wpFavorites).values(favorite).returning();
+    return newFavorite;
+  }
+
+  async removeWpFavorite(userId: number, wpPostId: number): Promise<boolean> {
+    await db.delete(wpFavorites)
+      .where(
+        and(
+          eq(wpFavorites.userId, userId),
+          eq(wpFavorites.wpPostId, wpPostId)
+        )
+      );
+    return true;
+  }
+
+  async getWpCategoryPreferences(userId: number): Promise<any[]> {
+    return db.select().from(wpCategoryPreferences)
+      .where(eq(wpCategoryPreferences.userId, userId));
+  }
+
+  async updateWpCategoryPreference(preference: any): Promise<any> {
+    // Check if the preference exists
+    const [existing] = await db.select().from(wpCategoryPreferences)
+      .where(
+        and(
+          eq(wpCategoryPreferences.userId, preference.userId),
+          eq(wpCategoryPreferences.wpCategoryId, preference.wpCategoryId)
+        )
+      );
+
+    if (existing) {
+      const [updated] = await db
+        .update(wpCategoryPreferences)
+        .set({ isPreferred: preference.isPreferred, updatedAt: new Date() })
+        .where(eq(wpCategoryPreferences.id, existing.id))
+        .returning();
+      return updated;
+    } else {
+      const [newPreference] = await db.insert(wpCategoryPreferences).values(preference).returning();
+      return newPreference;
+    }
+  }
+
+  // NOTE: This is just a small subset of the implementation. 
+  // For the WordPress integration, we're focusing on the WordPress-specific tables.
+  // The rest of the methods would need to be implemented similarly.
+
+  // For now, we'll create a hybrid storage that implements WordPress functionality
+  // with the database and falls back to memory storage for the rest
+}
+
+// Create a hybrid storage solution that uses the database for WordPress features
+// and in-memory storage for other functionality until we migrate everything
+class HybridStorage implements IStorage {
+  private dbStorage: DatabaseStorage;
+  private memStorage: MemStorage;
+
+  constructor() {
+    this.dbStorage = new DatabaseStorage();
+    this.memStorage = new MemStorage();
+  }
+
+  // User methods
+  async getUser(id: number): Promise<User | undefined> {
+    return this.dbStorage.getUser(id);
+  }
+
+  async getUserByUsername(username: string): Promise<User | undefined> {
+    return this.dbStorage.getUserByUsername(username);
+  }
+
+  async getUserByEmail(email: string): Promise<User | undefined> {
+    return this.dbStorage.getUserByEmail(email);
+  }
+
+  async createUser(user: InsertUser): Promise<User> {
+    return this.dbStorage.createUser(user);
+  }
+
+  async updateUser(id: number, user: Partial<InsertUser>): Promise<User | undefined> {
+    return this.dbStorage.updateUser(id, user);
+  }
+
+  // For all the other methods, delegate to memStorage
+  async getProduct(id: number): Promise<Product | undefined> {
+    return this.memStorage.getProduct(id);
+  }
+
+  async getProducts(filters?: { category?: string, featured?: boolean, supplierId?: number }): Promise<Product[]> {
+    return this.memStorage.getProducts(filters);
+  }
+
+  async createProduct(product: InsertProduct): Promise<Product> {
+    return this.memStorage.createProduct(product);
+  }
+
+  async updateProduct(id: number, product: Partial<InsertProduct>): Promise<Product | undefined> {
+    return this.memStorage.updateProduct(id, product);
+  }
+
+  async deleteProduct(id: number): Promise<boolean> {
+    return this.memStorage.deleteProduct(id);
+  }
+
+  async getPersonalizedRecommendations(userId: number, limit?: number): Promise<Product[]> {
+    return this.memStorage.getPersonalizedRecommendations(userId, limit);
+  }
+
+  async getCategories(): Promise<Category[]> {
+    return this.memStorage.getCategories();
+  }
+
+  async getCategoryBySlug(slug: string): Promise<Category | undefined> {
+    return this.memStorage.getCategoryBySlug(slug);
+  }
+
+  async createCategory(category: InsertCategory): Promise<Category> {
+    return this.memStorage.createCategory(category);
+  }
+
+  async getOrder(id: number): Promise<Order | undefined> {
+    return this.memStorage.getOrder(id);
+  }
+
+  async getOrdersByUser(userId: number): Promise<Order[]> {
+    return this.memStorage.getOrdersByUser(userId);
+  }
+
+  async getOrdersBySupplier(supplierId: number): Promise<Order[]> {
+    return this.memStorage.getOrdersBySupplier(supplierId);
+  }
+
+  async createOrder(order: InsertOrder): Promise<Order> {
+    return this.memStorage.createOrder(order);
+  }
+
+  async updateOrderStatus(id: number, status: string): Promise<Order | undefined> {
+    return this.memStorage.updateOrderStatus(id, status);
+  }
+
+  async getOrderItems(orderId: number): Promise<OrderItem[]> {
+    return this.memStorage.getOrderItems(orderId);
+  }
+
+  async createOrderItem(orderItem: InsertOrderItem): Promise<OrderItem> {
+    return this.memStorage.createOrderItem(orderItem);
+  }
+
+  async getUserLoyalty(userId: number): Promise<Loyalty | undefined> {
+    return this.memStorage.getUserLoyalty(userId);
+  }
+
+  async createUserLoyalty(loyalty: InsertLoyalty): Promise<Loyalty> {
+    return this.memStorage.createUserLoyalty(loyalty);
+  }
+
+  async updateUserLoyalty(userId: number, points: number): Promise<Loyalty | undefined> {
+    return this.memStorage.updateUserLoyalty(userId, points);
+  }
+
+  async updateUserLifetimePoints(userId: number, points: number): Promise<Loyalty | undefined> {
+    return this.memStorage.updateUserLifetimePoints(userId, points);
+  }
+
+  async updateUserTier(userId: number, tier: string): Promise<Loyalty | undefined> {
+    return this.memStorage.updateUserTier(userId, tier);
+  }
+
+  async getLoyaltyTiers(): Promise<LoyaltyTier[]> {
+    return this.memStorage.getLoyaltyTiers();
+  }
+
+  async getLoyaltyTier(id: number): Promise<LoyaltyTier | undefined> {
+    return this.memStorage.getLoyaltyTier(id);
+  }
+
+  async getLoyaltyTierByName(name: string): Promise<LoyaltyTier | undefined> {
+    return this.memStorage.getLoyaltyTierByName(name);
+  }
+
+  async createLoyaltyTier(tier: InsertLoyaltyTier): Promise<LoyaltyTier> {
+    return this.memStorage.createLoyaltyTier(tier);
+  }
+
+  async updateLoyaltyTier(id: number, tier: Partial<InsertLoyaltyTier>): Promise<LoyaltyTier | undefined> {
+    return this.memStorage.updateLoyaltyTier(id, tier);
+  }
+
+  async getLoyaltyRewards(): Promise<LoyaltyReward[]> {
+    return this.memStorage.getLoyaltyRewards();
+  }
+
+  async getLoyaltyRewardsByTier(tier: string): Promise<LoyaltyReward[]> {
+    return this.memStorage.getLoyaltyRewardsByTier(tier);
+  }
+
+  async getLoyaltyReward(id: number): Promise<LoyaltyReward | undefined> {
+    return this.memStorage.getLoyaltyReward(id);
+  }
+
+  async createLoyaltyReward(reward: InsertLoyaltyReward): Promise<LoyaltyReward> {
+    return this.memStorage.createLoyaltyReward(reward);
+  }
+
+  async getUserRewards(userId: number): Promise<UserReward[]> {
+    return this.memStorage.getUserRewards(userId);
+  }
+
+  async redeemUserReward(userId: number, rewardId: number): Promise<UserReward | undefined> {
+    return this.memStorage.redeemUserReward(userId, rewardId);
+  }
+
+  async createUserReward(userReward: InsertUserReward): Promise<UserReward> {
+    return this.memStorage.createUserReward(userReward);
+  }
+
+  async getRadioChannels(): Promise<RadioChannel[]> {
+    return this.memStorage.getRadioChannels();
+  }
+
+  async getRadioChannel(id: number): Promise<RadioChannel | undefined> {
+    return this.memStorage.getRadioChannel(id);
+  }
+
+  async createRadioChannel(channel: InsertRadioChannel): Promise<RadioChannel> {
+    return this.memStorage.createRadioChannel(channel);
+  }
+
+  async getTracks(channelId?: number): Promise<Track[]> {
+    return this.memStorage.getTracks(channelId);
+  }
+
+  async getTrack(id: number): Promise<Track | undefined> {
+    return this.memStorage.getTrack(id);
+  }
+
+  async createTrack(track: InsertTrack): Promise<Track> {
+    return this.memStorage.createTrack(track);
+  }
+
+  async getVideos(filters?: { featured?: boolean }): Promise<Video[]> {
+    return this.memStorage.getVideos(filters);
+  }
+
+  async getVideo(id: number): Promise<Video | undefined> {
+    return this.memStorage.getVideo(id);
+  }
+
+  async createVideo(video: InsertVideo): Promise<Video> {
+    return this.memStorage.createVideo(video);
+  }
+
+  async updateVideoViews(id: number): Promise<Video | undefined> {
+    return this.memStorage.updateVideoViews(id);
+  }
+
+  async getUserNotifications(userId: number): Promise<Notification[]> {
+    return this.memStorage.getUserNotifications(userId);
+  }
+
+  async createNotification(notification: InsertNotification): Promise<Notification> {
+    return this.memStorage.createNotification(notification);
+  }
+
+  async markNotificationAsRead(id: number): Promise<Notification | undefined> {
+    return this.memStorage.markNotificationAsRead(id);
+  }
+
+  async markAllNotificationsAsRead(userId: number): Promise<boolean> {
+    return this.memStorage.markAllNotificationsAsRead(userId);
+  }
+
+  async getAnalytics(supplierId: number, date: Date): Promise<Analytics | undefined> {
+    return this.memStorage.getAnalytics(supplierId, date);
+  }
+
+  async createAnalytics(analytics: InsertAnalytics): Promise<Analytics> {
+    return this.memStorage.createAnalytics(analytics);
+  }
+
+  async updateAnalytics(id: number, data: Partial<InsertAnalytics>): Promise<Analytics | undefined> {
+    return this.memStorage.updateAnalytics(id, data);
+  }
+
+  async getInventoryAlerts(supplierId: number): Promise<InventoryAlert[]> {
+    return this.memStorage.getInventoryAlerts(supplierId);
+  }
+
+  async createInventoryAlert(alert: InsertInventoryAlert): Promise<InventoryAlert> {
+    return this.memStorage.createInventoryAlert(alert);
+  }
+
+  async resolveInventoryAlert(id: number): Promise<InventoryAlert | undefined> {
+    return this.memStorage.resolveInventoryAlert(id);
+  }
+
+  async getBlogPost(id: number): Promise<BlogPost | undefined> {
+    return this.memStorage.getBlogPost(id);
+  }
+
+  async getBlogPostBySlug(slug: string): Promise<BlogPost | undefined> {
+    return this.memStorage.getBlogPostBySlug(slug);
+  }
+
+  async getBlogPosts(filters?: { category?: string, featured?: boolean, authorId?: number }): Promise<BlogPost[]> {
+    return this.memStorage.getBlogPosts(filters);
+  }
+
+  async createBlogPost(post: InsertBlogPost): Promise<BlogPost> {
+    return this.memStorage.createBlogPost(post);
+  }
+
+  async updateBlogPost(id: number, post: Partial<InsertBlogPost>): Promise<BlogPost | undefined> {
+    return this.memStorage.updateBlogPost(id, post);
+  }
+
+  async deleteBlogPost(id: number): Promise<boolean> {
+    return this.memStorage.deleteBlogPost(id);
+  }
+
+  async getBlogComments(blogPostId: number): Promise<BlogComment[]> {
+    return this.memStorage.getBlogComments(blogPostId);
+  }
+
+  async createBlogComment(comment: InsertBlogComment): Promise<BlogComment> {
+    return this.memStorage.createBlogComment(comment);
+  }
+
+  async deleteBlogComment(id: number): Promise<boolean> {
+    return this.memStorage.deleteBlogComment(id);
+  }
+
+  // Add WordPress-specific methods that bypass memStorage
+  async getWpComments(wpPostId: number): Promise<any[]> {
+    return this.dbStorage.getWpComments(wpPostId);
+  }
+
+  async createWpComment(comment: any): Promise<any> {
+    return this.dbStorage.createWpComment(comment);
+  }
+
+  async updateWpComment(id: number, comment: any): Promise<any> {
+    return this.dbStorage.updateWpComment(id, comment);
+  }
+
+  async deleteWpComment(id: number): Promise<boolean> {
+    return this.dbStorage.deleteWpComment(id);
+  }
+
+  async getWpReadingHistory(userId: number): Promise<any[]> {
+    return this.dbStorage.getWpReadingHistory(userId);
+  }
+
+  async addWpReadingHistoryEntry(entry: any): Promise<any> {
+    return this.dbStorage.addWpReadingHistoryEntry(entry);
+  }
+
+  async getWpFavorites(userId: number): Promise<any[]> {
+    return this.dbStorage.getWpFavorites(userId);
+  }
+
+  async addWpFavorite(favorite: any): Promise<any> {
+    return this.dbStorage.addWpFavorite(favorite);
+  }
+
+  async removeWpFavorite(userId: number, wpPostId: number): Promise<boolean> {
+    return this.dbStorage.removeWpFavorite(userId, wpPostId);
+  }
+
+  async getWpCategoryPreferences(userId: number): Promise<any[]> {
+    return this.dbStorage.getWpCategoryPreferences(userId);
+  }
+
+  async updateWpCategoryPreference(preference: any): Promise<any> {
+    return this.dbStorage.updateWpCategoryPreference(preference);
+  }
+}
+
+export const storage = new HybridStorage();

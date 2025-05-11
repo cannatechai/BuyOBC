@@ -1061,6 +1061,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
   
+  // WordPress Comments 
   app.get("/api/blog/posts/:postId/comments", async (req: Request, res: Response) => {
     try {
       const postId = parseInt(req.params.postId);
@@ -1068,6 +1069,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: "Invalid post ID" });
       }
       
+      // First, try to get WordPress comments from our database
+      if ('getWpComments' in storage) {
+        const wpComments = await (storage as any).getWpComments(postId);
+        if (wpComments && wpComments.length > 0) {
+          return res.json(wpComments);
+        }
+      }
+      
+      // Fall back to regular blog comments if no WordPress comments exist
       const comments = await storage.getBlogComments(postId);
       res.json(comments);
     } catch (err) {
@@ -1091,6 +1101,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       }
       
+      // Use WordPress comments system if available
+      if ('createWpComment' in storage) {
+        const comment = await (storage as any).createWpComment({
+          wpPostId: postId,
+          userId: parseInt(userId),
+          content
+        });
+        return res.status(201).json(comment);
+      }
+      
+      // Fall back to regular blog comments
       const comment = await storage.createBlogComment({
         blogPostId: postId,
         userId: parseInt(userId),
@@ -1098,6 +1119,159 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
       
       res.status(201).json(comment);
+    } catch (err) {
+      handleErrors(err as Error, res);
+    }
+  });
+  
+  // User reading history for WordPress posts
+  app.post("/api/blog/reading-history", async (req: Request, res: Response) => {
+    try {
+      const { userId, wpPostId } = req.body;
+      
+      if (!userId || !wpPostId) {
+        return res.status(400).json({ 
+          error: "User ID and WordPress post ID are required" 
+        });
+      }
+      
+      if ('addWpReadingHistoryEntry' in storage) {
+        const entry = await (storage as any).addWpReadingHistoryEntry({
+          userId: parseInt(userId),
+          wpPostId: parseInt(wpPostId)
+        });
+        return res.status(201).json(entry);
+      }
+      
+      res.status(501).json({ error: "Reading history not implemented" });
+    } catch (err) {
+      handleErrors(err as Error, res);
+    }
+  });
+  
+  app.get("/api/blog/reading-history/:userId", async (req: Request, res: Response) => {
+    try {
+      const userId = parseInt(req.params.userId);
+      
+      if (isNaN(userId)) {
+        return res.status(400).json({ error: "Invalid user ID" });
+      }
+      
+      if ('getWpReadingHistory' in storage) {
+        const history = await (storage as any).getWpReadingHistory(userId);
+        return res.json(history);
+      }
+      
+      res.status(501).json({ error: "Reading history not implemented" });
+    } catch (err) {
+      handleErrors(err as Error, res);
+    }
+  });
+  
+  // User favorites for WordPress posts
+  app.post("/api/blog/favorites", async (req: Request, res: Response) => {
+    try {
+      const { userId, wpPostId } = req.body;
+      
+      if (!userId || !wpPostId) {
+        return res.status(400).json({ 
+          error: "User ID and WordPress post ID are required" 
+        });
+      }
+      
+      if ('addWpFavorite' in storage) {
+        const favorite = await (storage as any).addWpFavorite({
+          userId: parseInt(userId),
+          wpPostId: parseInt(wpPostId)
+        });
+        return res.status(201).json(favorite);
+      }
+      
+      res.status(501).json({ error: "Favorites not implemented" });
+    } catch (err) {
+      handleErrors(err as Error, res);
+    }
+  });
+  
+  app.delete("/api/blog/favorites/:userId/:wpPostId", async (req: Request, res: Response) => {
+    try {
+      const userId = parseInt(req.params.userId);
+      const wpPostId = parseInt(req.params.wpPostId);
+      
+      if (isNaN(userId) || isNaN(wpPostId)) {
+        return res.status(400).json({ error: "Invalid IDs" });
+      }
+      
+      if ('removeWpFavorite' in storage) {
+        await (storage as any).removeWpFavorite(userId, wpPostId);
+        return res.json({ success: true });
+      }
+      
+      res.status(501).json({ error: "Favorites not implemented" });
+    } catch (err) {
+      handleErrors(err as Error, res);
+    }
+  });
+  
+  app.get("/api/blog/favorites/:userId", async (req: Request, res: Response) => {
+    try {
+      const userId = parseInt(req.params.userId);
+      
+      if (isNaN(userId)) {
+        return res.status(400).json({ error: "Invalid user ID" });
+      }
+      
+      if ('getWpFavorites' in storage) {
+        const favorites = await (storage as any).getWpFavorites(userId);
+        return res.json(favorites);
+      }
+      
+      res.status(501).json({ error: "Favorites not implemented" });
+    } catch (err) {
+      handleErrors(err as Error, res);
+    }
+  });
+  
+  // Category preferences
+  app.post("/api/blog/category-preferences", async (req: Request, res: Response) => {
+    try {
+      const { userId, wpCategoryId, isPreferred } = req.body;
+      
+      if (!userId || !wpCategoryId || isPreferred === undefined) {
+        return res.status(400).json({ 
+          error: "User ID, WordPress category ID, and preference status are required" 
+        });
+      }
+      
+      if ('updateWpCategoryPreference' in storage) {
+        const preference = await (storage as any).updateWpCategoryPreference({
+          userId: parseInt(userId),
+          wpCategoryId: parseInt(wpCategoryId),
+          isPreferred: Boolean(isPreferred)
+        });
+        return res.status(201).json(preference);
+      }
+      
+      res.status(501).json({ error: "Category preferences not implemented" });
+    } catch (err) {
+      handleErrors(err as Error, res);
+    }
+  });
+  
+  app.get("/api/blog/category-preferences/:userId", async (req: Request, res: Response) => {
+    try {
+      const userId = parseInt(req.params.userId);
+      
+      if (isNaN(userId)) {
+        return res.status(400).json({ error: "Invalid user ID" });
+      }
+      
+      if ('getWpCategoryPreferences' in storage) {
+        const preferences = await (storage as any).getWpCategoryPreferences(userId);
+        return res.json(preferences);
+      }
+      
+      res.status(501).json({ error: "Category preferences not implemented" });
     } catch (err) {
       handleErrors(err as Error, res);
     }

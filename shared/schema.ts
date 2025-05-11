@@ -414,7 +414,6 @@ export type WpCategoryPreference = typeof wpCategoryPreferences.$inferSelect;
 export type InsertWpCategoryPreference = z.infer<typeof insertWpCategoryPreferenceSchema>;
 
 // Database relations
-import { relations } from "drizzle-orm";
 
 export const usersRelations = relations(users, ({ many }) => ({
   wpComments: many(wpComments),
