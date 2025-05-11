@@ -1,4 +1,5 @@
 import { pgTable, text, serial, integer, boolean, timestamp, date, real, json } from "drizzle-orm/pg-core";
+import { relations } from "drizzle-orm";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 
@@ -340,3 +341,112 @@ export type InsertBlogPost = z.infer<typeof insertBlogPostSchema>;
 
 export type BlogComment = typeof blogComments.$inferSelect;
 export type InsertBlogComment = z.infer<typeof insertBlogCommentSchema>;
+
+// WordPress integration tables
+
+// Comments on WordPress posts
+export const wpComments = pgTable("wp_comments", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull().references(() => users.id),
+  wpPostId: integer("wp_post_id").notNull(), // WordPress post ID
+  content: text("content").notNull(),
+  createdAt: timestamp("created_at").defaultNow(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const insertWpCommentSchema = createInsertSchema(wpComments).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+// User reading history
+export const wpReadingHistory = pgTable("wp_reading_history", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull().references(() => users.id),
+  wpPostId: integer("wp_post_id").notNull(), // WordPress post ID
+  readAt: timestamp("read_at").defaultNow(),
+});
+
+export const insertWpReadingHistorySchema = createInsertSchema(wpReadingHistory).omit({
+  id: true,
+  readAt: true,
+});
+
+// User favorite WordPress posts
+export const wpFavorites = pgTable("wp_favorites", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull().references(() => users.id),
+  wpPostId: integer("wp_post_id").notNull(), // WordPress post ID
+  addedAt: timestamp("added_at").defaultNow(),
+});
+
+export const insertWpFavoriteSchema = createInsertSchema(wpFavorites).omit({
+  id: true,
+  addedAt: true,
+});
+
+// WordPress category preferences
+export const wpCategoryPreferences = pgTable("wp_category_preferences", {
+  id: serial("id").primaryKey(),
+  userId: integer("user_id").notNull().references(() => users.id),
+  wpCategoryId: integer("wp_category_id").notNull(), // WordPress category ID
+  isPreferred: boolean("is_preferred").default(true).notNull(),
+  updatedAt: timestamp("updated_at").defaultNow(),
+});
+
+export const insertWpCategoryPreferenceSchema = createInsertSchema(wpCategoryPreferences).omit({
+  id: true,
+  updatedAt: true,
+});
+
+// Types for WordPress integration
+export type WpComment = typeof wpComments.$inferSelect;
+export type InsertWpComment = z.infer<typeof insertWpCommentSchema>;
+
+export type WpReadingHistory = typeof wpReadingHistory.$inferSelect;
+export type InsertWpReadingHistory = z.infer<typeof insertWpReadingHistorySchema>;
+
+export type WpFavorite = typeof wpFavorites.$inferSelect;
+export type InsertWpFavorite = z.infer<typeof insertWpFavoriteSchema>;
+
+export type WpCategoryPreference = typeof wpCategoryPreferences.$inferSelect;
+export type InsertWpCategoryPreference = z.infer<typeof insertWpCategoryPreferenceSchema>;
+
+// Database relations
+import { relations } from "drizzle-orm";
+
+export const usersRelations = relations(users, ({ many }) => ({
+  wpComments: many(wpComments),
+  wpReadingHistory: many(wpReadingHistory),
+  wpFavorites: many(wpFavorites),
+  wpCategoryPreferences: many(wpCategoryPreferences),
+}));
+
+export const wpCommentsRelations = relations(wpComments, ({ one }) => ({
+  user: one(users, {
+    fields: [wpComments.userId],
+    references: [users.id],
+  }),
+}));
+
+export const wpReadingHistoryRelations = relations(wpReadingHistory, ({ one }) => ({
+  user: one(users, {
+    fields: [wpReadingHistory.userId],
+    references: [users.id],
+  }),
+}));
+
+export const wpFavoritesRelations = relations(wpFavorites, ({ one }) => ({
+  user: one(users, {
+    fields: [wpFavorites.userId],
+    references: [users.id],
+  }),
+}));
+
+export const wpCategoryPreferencesRelations = relations(wpCategoryPreferences, ({ one }) => ({
+  user: one(users, {
+    fields: [wpCategoryPreferences.userId],
+    references: [users.id],
+  }),
+}));
