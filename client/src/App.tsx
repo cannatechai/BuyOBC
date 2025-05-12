@@ -79,7 +79,7 @@ function App() {
           </Route>
           
           <Route path="/blog/:slug">
-            {(params) => <SimpleContainer><BlogPostPage slug={params.slug} /></SimpleContainer>}
+            {(params) => <SimpleContainer><BlogPostPage /></SimpleContainer>}
           </Route>
           
           {/* Home Route */}
