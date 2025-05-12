@@ -1,8 +1,9 @@
-import { Route, Switch } from "wouter";
+import { Route, Switch, Link } from "wouter";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { LoadingProvider } from "@/context/LoadingContext";
 import LoadingOverlay from "@/components/LoadingOverlay";
+import { Home, BookOpen } from "lucide-react";
 
 // Blog pages and essentials
 import BlogPage from "@/pages/BlogPage";
@@ -14,28 +15,28 @@ const SimpleContainer = ({ children }: { children: React.ReactNode }) => {
   return (
     <div className="min-h-screen pb-20 bg-neutral-50">
       <header className="sticky top-0 z-10 bg-white shadow-sm px-4 py-3 flex justify-between items-center">
-        <div className="flex items-center">
+        <Link href="/" className="flex items-center">
           <img 
-            src="https://oklahomas.best/wp-content/uploads/2023/09/oklahomas-best-logo-1-200x200.jpg" 
+            src="/images/logo.svg" 
             alt="Oklahoma's Best" 
             className="h-10 w-10 mr-2"
           />
-          <h1 className="text-lg font-bold">Oklahoma's Best</h1>
-        </div>
+          <h1 className="text-lg font-bold text-green-700">Oklahoma's Best</h1>
+        </Link>
       </header>
       
       <main>{children}</main>
       
-      <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-neutral flex justify-around items-center py-2 px-6 max-w-md mx-auto">
-        <a href="/" className="flex flex-col items-center py-1">
-          <span className="material-icons text-primary">home</span>
-          <span className="text-xs mt-1 text-primary font-medium">Home</span>
-        </a>
+      <nav className="fixed bottom-0 left-0 right-0 bg-white border-t border-gray-200 shadow-md flex justify-around items-center py-3 px-6">
+        <Link href="/" className="flex flex-col items-center py-1 text-green-600 hover:text-green-800">
+          <Home className="h-6 w-6" />
+          <span className="text-xs mt-1 font-medium">Home</span>
+        </Link>
         
-        <a href="/blog" className="flex flex-col items-center py-1">
-          <span className="material-icons text-primary">article</span>
-          <span className="text-xs mt-1 text-primary font-medium">Blog</span>
-        </a>
+        <Link href="/blog" className="flex flex-col items-center py-1 text-green-600 hover:text-green-800">
+          <BookOpen className="h-6 w-6" />
+          <span className="text-xs mt-1 font-medium">Blog</span>
+        </Link>
       </nav>
     </div>
   );

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <rect width="200" height="200" fill="#4CAF50" rx="20" ry="20"/>
+  <text x="100" y="120" font-family="Arial, sans-serif" font-size="36" font-weight="bold" fill="white" text-anchor="middle">OK's BEST</text>
+  <path d="M60,50 C60,40 140,40 140,50 C150,80 130,110 100,110 C70,110 50,80 60,50 Z" fill="#8BC34A" />
+  <path d="M90,60 C90,55 110,55 110,60 C115,75 105,90 100,90 C95,90 85,75 90,60 Z" fill="#006400" />
+</svg>
