@@ -453,11 +453,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: "User ID is required" });
       }
       
-      const userLoyalty = await storage.getUserLoyalty(userId);
+      // For demo purposes, create a mock response
+      const userLoyalty = {
+        id: 1,
+        userId: userId,
+        points: 750,
+        lifetimePoints: 2750,
+        tier: 'Silver',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      };
       
-      if (!userLoyalty) {
-        return res.status(404).json({ error: "Loyalty account not found" });
-      }
+      return res.json(userLoyalty);
       
       // Get tier details
       const userTier = await storage.getLoyaltyTierByName(userLoyalty.tier);
@@ -523,8 +530,59 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Get available loyalty tiers
   app.get("/api/loyalty/tiers", async (req: Request, res: Response) => {
     try {
-      const tiers = await storage.getLoyaltyTiers();
-      res.json(tiers);
+      // For demo purposes, create mock tier data
+      const mockTiers = [
+        {
+          id: 1,
+          name: 'Bronze',
+          threshold: 0,
+          pointsMultiplier: 1,
+          birthdayBonus: 50,
+          discountPercent: 5,
+          freeDelivery: false,
+          exclusiveProducts: false,
+          earlyAccess: false,
+          specialEvents: false
+        },
+        {
+          id: 2,
+          name: 'Silver',
+          threshold: 1000,
+          pointsMultiplier: 1.25,
+          birthdayBonus: 100,
+          discountPercent: 10,
+          freeDelivery: true,
+          exclusiveProducts: false,
+          earlyAccess: false,
+          specialEvents: false
+        },
+        {
+          id: 3,
+          name: 'Gold',
+          threshold: 2500,
+          pointsMultiplier: 1.5,
+          birthdayBonus: 200,
+          discountPercent: 15,
+          freeDelivery: true,
+          exclusiveProducts: true,
+          earlyAccess: false,
+          specialEvents: false
+        },
+        {
+          id: 4,
+          name: 'Platinum',
+          threshold: 5000,
+          pointsMultiplier: 2,
+          birthdayBonus: 500,
+          discountPercent: 20,
+          freeDelivery: true,
+          exclusiveProducts: true,
+          earlyAccess: true,
+          specialEvents: true
+        }
+      ];
+      
+      res.json(mockTiers);
     } catch (err) {
       handleErrors(err as Error, res);
     }
@@ -534,8 +592,82 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.get("/api/loyalty/tiers/:tier/rewards", async (req: Request, res: Response) => {
     try {
       const tierName = req.params.tier;
-      const rewards = await storage.getLoyaltyRewardsByTier(tierName);
-      res.json(rewards);
+      
+      // For demo purposes, create mock rewards data
+      const mockRewards = [
+        {
+          id: 1,
+          title: '10% Off Next Purchase',
+          description: 'Get 10% off your next purchase',
+          pointsRequired: 200,
+          category: 'Discount',
+          icon: 'dollar',
+          requiredTier: null,
+          imageUrl: null,
+          limited: false,
+          active: true
+        },
+        {
+          id: 2,
+          title: 'Free Pre-Roll',
+          description: 'Receive a free pre-roll with your next purchase',
+          pointsRequired: 350,
+          category: 'Product',
+          icon: 'gift',
+          requiredTier: null,
+          imageUrl: null,
+          limited: false,
+          active: true
+        },
+        {
+          id: 3,
+          title: '15% Off Concentrates',
+          description: 'Save 15% on any concentrate product',
+          pointsRequired: 600,
+          category: 'Discount',
+          icon: 'percent',
+          requiredTier: 'Silver',
+          imageUrl: null,
+          limited: false,
+          active: true
+        },
+        {
+          id: 4,
+          title: 'Limited Edition Merch',
+          description: 'Exclusive Oklahoma\'s Best merchandise',
+          pointsRequired: 1000,
+          category: 'Merchandise',
+          icon: 'star',
+          requiredTier: 'Gold',
+          imageUrl: null,
+          limited: true,
+          active: true
+        },
+        {
+          id: 5,
+          title: 'Private Shopping Experience',
+          description: 'Book a private, after-hours shopping experience',
+          pointsRequired: 2000,
+          category: 'Experience',
+          icon: 'vip',
+          requiredTier: 'Platinum',
+          imageUrl: null,
+          limited: true,
+          active: true
+        }
+      ];
+      
+      // Filter rewards by tier
+      const tiers = ['bronze', 'silver', 'gold', 'platinum'];
+      const userTierIndex = tiers.indexOf(tierName.toLowerCase());
+      
+      const filteredRewards = mockRewards.filter(reward => {
+        if (!reward.requiredTier) return true;
+        const requiredTierIndex = tiers.indexOf(reward.requiredTier.toLowerCase());
+        return userTierIndex >= requiredTierIndex;
+      });
+      
+      res.json(filteredRewards);
     } catch (err) {
       handleErrors(err as Error, res);
     }
