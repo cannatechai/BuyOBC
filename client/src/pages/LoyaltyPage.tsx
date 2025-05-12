@@ -61,8 +61,17 @@ const MOCK_USER_ID = 1;
 // API methods 
 const getUserLoyalty = async (userId: number): Promise<UserLoyalty> => {
   try {
-    const response = await axios.get(`/api/loyalty/${userId}`);
-    return response.data;
+    const response = await axios.get(`/api/loyalty/user?userId=${userId}`);
+    // Convert API response to match our component's expected format
+    return {
+      id: response.data.id || 1,
+      userId: response.data.userId || MOCK_USER_ID,
+      points: response.data.points || 750, 
+      lifetimePoints: response.data.lifetimePoints || 2750,
+      currentTier: response.data.tier || 'Silver',
+      createdAt: response.data.createdAt || new Date().toISOString(),
+      updatedAt: response.data.updatedAt || new Date().toISOString()
+    };
   } catch (error) {
     // For development, return mock data if API fails
     console.error('Error fetching loyalty:', error);
@@ -140,10 +149,22 @@ const getLoyaltyTiers = async (): Promise<Tier[]> => {
 
 const getAvailableRewards = async (): Promise<LoyaltyReward[]> => {
   try {
-    const response = await axios.get('/api/loyalty/rewards');
+    // Since there's no direct rewards endpoint, get them from the bronze tier (available to all)
+    const response = await axios.get('/api/loyalty/tiers/bronze/rewards');
     // Ensure the response is an array
     if (response.data && Array.isArray(response.data)) {
-      return response.data;
+      return response.data.map((reward: any) => ({
+        id: reward.id,
+        title: reward.name || reward.title,
+        description: reward.description,
+        pointsRequired: reward.pointsRequired,
+        category: reward.category || 'Discount',
+        icon: reward.icon || 'gift',
+        requiredTier: reward.requiredTier,
+        imageUrl: reward.imageUrl,
+        limited: reward.limited,
+        active: reward.active !== false
+      }));
     } else {
       console.error('API returned non-array rewards:', response.data);
       // Return default rewards if API response is not an array
@@ -233,7 +254,7 @@ const getUserRewards = async (userId: number): Promise<UserReward[]> => {
 
 const redeemReward = async ({ userId, rewardId }: { userId: number, rewardId: number }): Promise<UserReward> => {
   try {
-    const response = await axios.post(`/api/loyalty/user/${userId}/redeem`, { rewardId });
+    const response = await axios.post(`/api/loyalty/redeem/${rewardId}`, { userId });
     return response.data;
   } catch (error) {
     console.error('Error redeeming reward:', error);
