@@ -11,51 +11,42 @@ export default function ShopPage() {
   useEffect(() => {
     showLoader({ message: 'Loading Weedmaps menu...' });
     
-    // Create Weedmaps script
-    const script = document.createElement('script');
-    script.src = 'https://oklahomasbest.wm.store/static/js/embed.js';
-    script.async = true;
-    script.onload = () => {
-      hideLoader();
-      toast({
-        title: 'Menu Loaded',
-        description: 'Weedmaps menu has been loaded successfully.'
-      });
-    };
-    script.onerror = () => {
-      hideLoader();
-      toast({
-        title: 'Error',
-        description: 'There was an error loading the Weedmaps menu.',
-        variant: 'destructive'
-      });
-    };
-    
-    document.body.appendChild(script);
-    
-    // Create Weedmaps embed div with proper attributes
-    if (weedmapsRef.current) {
-      // Clear any existing content
-      weedmapsRef.current.innerHTML = '';
-      
-      // Add the proper Weedmaps embed container
-      const weedmapsEmbed = document.createElement('div');
-      weedmapsEmbed.id = 'wm-widget-container';
-      weedmapsEmbed.dataset.domain = 'oklahomasbest.wm.store';
-      weedmapsEmbed.dataset.primaryColor = '#4CAF50';
-      weedmapsEmbed.dataset.secondaryColor = '#FFFFFF';
-      weedmapsEmbed.dataset.accentColor = '#8BC34A';
-      weedmapsRef.current.appendChild(weedmapsEmbed);
-    }
+    // Initialize Weedmaps menu
+    setTimeout(() => {
+      if (weedmapsRef.current) {
+        // Clear any existing content
+        weedmapsRef.current.innerHTML = '';
+        
+        // Create the Weedmaps container
+        const container = document.createElement('div');
+        container.id = 'wm-widget-container';
+        container.dataset.domain = 'oklahomasbest.wm.store';
+        container.dataset.primaryColor = '#4CAF50';
+        container.dataset.secondaryColor = '#FFFFFF';
+        container.dataset.accentColor = '#8BC34A';
+        
+        weedmapsRef.current.appendChild(container);
+        
+        // Give some time for the widget to load
+        setTimeout(() => {
+          hideLoader();
+          toast({
+            title: 'Menu Loaded',
+            description: 'Weedmaps menu has been loaded successfully.'
+          });
+        }, 2000);
+      } else {
+        hideLoader();
+        toast({
+          title: 'Error',
+          description: 'There was an error loading the Weedmaps menu.',
+          variant: 'destructive'
+        });
+      }
+    }, 500);
     
     return () => {
-      // Remove the script when component unmounts
-      const scriptElement = document.querySelector('script[src="https://oklahomasbest.wm.store/static/js/embed.js"]');
-      if (scriptElement && scriptElement.parentNode) {
-        scriptElement.parentNode.removeChild(scriptElement);
-      }
-      
-      // Clean up the widget container too
+      // Clean up the widget container on unmount
       if (weedmapsRef.current) {
         weedmapsRef.current.innerHTML = '';
       }

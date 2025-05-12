@@ -141,74 +141,84 @@ const getLoyaltyTiers = async (): Promise<Tier[]> => {
 const getAvailableRewards = async (): Promise<LoyaltyReward[]> => {
   try {
     const response = await axios.get('/api/loyalty/rewards');
-    return response.data;
+    // Ensure the response is an array
+    if (response.data && Array.isArray(response.data)) {
+      return response.data;
+    } else {
+      console.error('API returned non-array rewards:', response.data);
+      // Return default rewards if API response is not an array
+      return defaultRewards;
+    }
   } catch (error) {
     // For development, return mock data if API fails
     console.error('Error fetching rewards:', error);
-    return [
-      {
-        id: 1,
-        title: '$5 Off Your Next Purchase',
-        description: 'Get $5 off your next purchase of $25 or more',
-        pointsRequired: 250,
-        category: 'Discount',
-        icon: 'dollar',
-        requiredTier: null,
-        imageUrl: null,
-        limited: null,
-        active: true
-      },
-      {
-        id: 2,
-        title: 'Free Pre-Roll',
-        description: 'Receive a free pre-roll with your next purchase',
-        pointsRequired: 400,
-        category: 'Product',
-        icon: 'gift',
-        requiredTier: null,
-        imageUrl: null,
-        limited: null,
-        active: true
-      },
-      {
-        id: 3,
-        title: '15% Off Concentrates',
-        description: 'Save 15% on any concentrate product',
-        pointsRequired: 600,
-        category: 'Discount',
-        icon: 'percent',
-        requiredTier: 'Silver',
-        imageUrl: null,
-        limited: null,
-        active: true
-      },
-      {
-        id: 4,
-        title: 'Limited Edition Merch',
-        description: 'Exclusive Oklahoma\'s Best merchandise',
-        pointsRequired: 1000,
-        category: 'Merchandise',
-        icon: 'star',
-        requiredTier: 'Gold',
-        imageUrl: null,
-        limited: true,
-        active: true
-      },
-      {
-        id: 5,
-        title: 'Private Shopping Experience',
-        description: 'Book a private, after-hours shopping experience with a budtender',
-        pointsRequired: 2000,
-        category: 'Experience',
-        icon: 'vip',
-        requiredTier: 'Platinum',
-        imageUrl: null,
-        limited: true,
-        active: true
-      }
-    ];
+    return defaultRewards;
   }
 };
+
+// Define default rewards outside the function for reuse
+const defaultRewards: LoyaltyReward[] = [
+  {
+    id: 1,
+    title: '$5 Off Your Next Purchase',
+    description: 'Get $5 off your next purchase of $25 or more',
+    pointsRequired: 250,
+    category: 'Discount',
+    icon: 'dollar',
+    requiredTier: null,
+    imageUrl: null,
+    limited: null,
+    active: true
+  },
+  {
+    id: 2,
+    title: 'Free Pre-Roll',
+    description: 'Receive a free pre-roll with your next purchase',
+    pointsRequired: 400,
+    category: 'Product',
+    icon: 'gift',
+    requiredTier: null,
+    imageUrl: null,
+    limited: null,
+    active: true
+  },
+  {
+    id: 3,
+    title: '15% Off Concentrates',
+    description: 'Save 15% on any concentrate product',
+    pointsRequired: 600,
+    category: 'Discount',
+    icon: 'percent',
+    requiredTier: 'Silver',
+    imageUrl: null,
+    limited: null,
+    active: true
+  },
+  {
+    id: 4,
+    title: 'Limited Edition Merch',
+    description: 'Exclusive Oklahoma\'s Best merchandise',
+    pointsRequired: 1000,
+    category: 'Merchandise',
+    icon: 'star',
+    requiredTier: 'Gold',
+    imageUrl: null,
+    limited: true,
+    active: true
+  },
+  {
+    id: 5,
+    title: 'Private Shopping Experience',
+    description: 'Book a private, after-hours shopping experience with a budtender',
+    pointsRequired: 2000,
+    category: 'Experience',
+    icon: 'vip',
+    requiredTier: 'Platinum',
+    imageUrl: null,
+    limited: true,
+    active: true
+  }
+];
 
 const getUserRewards = async (userId: number): Promise<UserReward[]> => {
   try {
@@ -457,46 +467,52 @@ export default function LoyaltyPage() {
       {/* Available Rewards */}
       <h2 className="text-xl font-bold mb-4">Available Rewards</h2>
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
-        {rewards.map(reward => {
-          const isRedeemable = loyalty && 
-                              loyalty.points >= reward.pointsRequired && 
-                              (!reward.requiredTier || currentTier?.name === reward.requiredTier);
-          
-          return (
-            <Card key={reward.id} className={`overflow-hidden ${!isRedeemable ? 'opacity-75' : ''}`}>
-              <CardHeader className="pb-2">
-                <div className="flex justify-between items-start">
-                  <CardTitle className="text-lg">{reward.title}</CardTitle>
-                  <Badge>{reward.pointsRequired} pts</Badge>
-                </div>
-                <CardDescription>{reward.description}</CardDescription>
-              </CardHeader>
-              <CardContent className="pb-2">
-                {reward.requiredTier && (
-                  <Badge variant="outline" className="mb-2">
-                    {reward.requiredTier}+ Tier Required
-                  </Badge>
-                )}
-              </CardContent>
-              <CardFooter>
-                <Button 
-                  onClick={() => handleRedeemReward(reward.id)} 
-                  disabled={!isRedeemable || redeemMutation.isPending}
-                  className="w-full"
-                >
-                  {redeemMutation.isPending && redeemMutation.variables?.rewardId === reward.id ? (
-                    <span className="flex items-center">
-                      <div className="w-4 h-4 border-2 border-current border-t-transparent animate-spin rounded-full mr-2"></div>
-                      Redeeming...
-                    </span>
-                  ) : (
-                    'Redeem Reward'
+        {rewards && rewards.length > 0 ? (
+          rewards.map(reward => {
+            const isRedeemable = loyalty && 
+                                loyalty.points >= reward.pointsRequired && 
+                                (!reward.requiredTier || currentTier?.name === reward.requiredTier);
+            
+            return (
+              <Card key={reward.id} className={`overflow-hidden ${!isRedeemable ? 'opacity-75' : ''}`}>
+                <CardHeader className="pb-2">
+                  <div className="flex justify-between items-start">
+                    <CardTitle className="text-lg">{reward.title}</CardTitle>
+                    <Badge>{reward.pointsRequired} pts</Badge>
+                  </div>
+                  <CardDescription>{reward.description}</CardDescription>
+                </CardHeader>
+                <CardContent className="pb-2">
+                  {reward.requiredTier && (
+                    <Badge variant="outline" className="mb-2">
+                      {reward.requiredTier}+ Tier Required
+                    </Badge>
                   )}
-                </Button>
-              </CardFooter>
-            </Card>
-          );
-        })}
+                </CardContent>
+                <CardFooter>
+                  <Button 
+                    onClick={() => handleRedeemReward(reward.id)} 
+                    disabled={!isRedeemable || redeemMutation.isPending}
+                    className="w-full"
+                  >
+                    {redeemMutation.isPending && redeemMutation.variables?.rewardId === reward.id ? (
+                      <span className="flex items-center">
+                        <div className="w-4 h-4 border-2 border-current border-t-transparent animate-spin rounded-full mr-2"></div>
+                        Redeeming...
+                      </span>
+                    ) : (
+                      'Redeem Reward'
+                    )}
+                  </Button>
+                </CardFooter>
+              </Card>
+            );
+          })
+        ) : (
+          <div className="col-span-3 text-center py-8">
+            <p className="text-gray-500">Loading rewards or no rewards available...</p>
+          </div>
+        )}
       </div>
       
       {/* Tier Comparison */}
