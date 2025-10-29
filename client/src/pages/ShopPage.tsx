@@ -81,9 +81,9 @@ export default function ShopPage() {
     if (checkAttempted) return;
     setCheckAttempted(true);
     
-    // Check if domain is approved (obc420.com or local development)
+    // Check if domain is approved (BuyOBC.com or local development)
     const hostname = window.location.hostname;
-    const approved = hostname.includes('obc420.com') || hostname === 'localhost';
+    const approved = hostname.includes('buyobc.com') || hostname === 'localhost';
     setIsApprovedDomain(approved);
     
     // Wait to see if the widget loads
@@ -277,7 +277,7 @@ export default function ShopPage() {
                     <Shield className="h-12 w-12 mx-auto text-amber-600 mb-2" />
                     <h3 className="text-lg font-semibold mb-2">Domain Not Authorized</h3>
                     <p className="text-gray-700 mb-2 max-w-md mx-auto">
-                      The Weedmaps menu can only be displayed on the authorized domain <strong>obc420.com</strong>.
+                      The Weedmaps menu can only be displayed on the authorized domain <strong>BuyOBC.com</strong>.
                     </p>
                     <p className="text-sm text-gray-600 mb-6">
                       Currently viewing from: <code className="bg-white px-2 py-1 rounded">{window.location.hostname}</code>
@@ -293,7 +293,7 @@ export default function ShopPage() {
                       View Menu on Weedmaps
                     </Button>
                     <p className="text-xs text-gray-500">
-                      When deployed to obc420.com, the menu will display here automatically.
+                      When deployed to BuyOBC.com, the menu will display here automatically.
                     </p>
                   </div>
                 </div>
