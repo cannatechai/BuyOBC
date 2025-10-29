@@ -3,7 +3,7 @@ import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle }
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { ExternalLink, MapPin, Clock, Phone, Mail, Cannabis, ShoppingCart, RefreshCw } from 'lucide-react';
+import { ExternalLink, MapPin, Clock, Phone, Mail, Cannabis, ShoppingCart, RefreshCw, Shield } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 
 // Mock featured products (in a real app, these would come from an API)
@@ -63,9 +63,9 @@ const storeInfo = {
 export default function ShopPage() {
   const { toast } = useToast();
   const [currentTime, setCurrentTime] = useState(new Date());
-  const [embedAttempted, setEmbedAttempted] = useState(false);
   const [embedLoaded, setEmbedLoaded] = useState(false);
-  const weedmapsContainerRef = useRef<HTMLDivElement>(null);
+  const [checkAttempted, setCheckAttempted] = useState(false);
+  const [isApprovedDomain, setIsApprovedDomain] = useState(false);
   
   // Update current time every minute
   useEffect(() => {
@@ -76,47 +76,33 @@ export default function ShopPage() {
     return () => clearInterval(interval);
   }, []);
   
-  // Initialize Weedmaps embed
+  // Check if we're on an approved domain and if the widget loaded
   useEffect(() => {
-    // Only attempt this once
-    if (embedAttempted) return;
+    if (checkAttempted) return;
+    setCheckAttempted(true);
     
-    try {
-      // Mark as attempted
-      setEmbedAttempted(true);
+    // Check if domain is approved (obc420.com or local development)
+    const hostname = window.location.hostname;
+    const approved = hostname.includes('obc420.com') || hostname === 'localhost';
+    setIsApprovedDomain(approved);
+    
+    // Wait to see if the widget loads
+    setTimeout(() => {
+      const wmElements = document.querySelector('#wm-embed iframe') || 
+                        document.querySelector('[id*="weedmaps"]') ||
+                        document.querySelector('[class*="wm-"]');
       
-      if (weedmapsContainerRef.current) {
-        // Create the container div with required attributes
-        const container = document.createElement('div');
-        container.id = 'wm-widget-container';
-        container.dataset.domain = 'oklahomasbest.wm.store';
-        container.dataset.primaryColor = '#4CAF50';
-        container.dataset.secondaryColor = '#FFFFFF';
-        container.dataset.accentColor = '#8BC34A';
-        
-        // Append to our container ref
-        weedmapsContainerRef.current.appendChild(container);
-        
-        // Wait a bit to see if it loads
-        setTimeout(() => {
-          // Check if any Weedmaps-related elements were created
-          const wmElements = document.querySelector('#wm-widget-container iframe');
-          
-          if (wmElements) {
-            setEmbedLoaded(true);
-            toast({
-              title: 'Menu Loaded',
-              description: 'Weedmaps menu has been loaded successfully.'
-            });
-          } else {
-            setEmbedLoaded(false);
-          }
-        }, 3000);
+      if (wmElements) {
+        setEmbedLoaded(true);
+        toast({
+          title: 'Menu Loaded',
+          description: 'Weedmaps menu loaded successfully!'
+        });
+      } else {
+        setEmbedLoaded(false);
       }
-    } catch (error) {
-      console.error('Error setting up Weedmaps widget:', error);
-    }
-  }, [embedAttempted, toast]);
+    }, 2000);
+  }, [checkAttempted, toast]);
   
   // Check if store is open (simple implementation)
   const isStoreOpen = () => {
@@ -126,17 +112,7 @@ export default function ShopPage() {
   
   // Handle retry embed
   const handleRetryEmbed = () => {
-    setEmbedAttempted(false);
-    
-    if (weedmapsContainerRef.current) {
-      // Clear any existing content
-      weedmapsContainerRef.current.innerHTML = '';
-    }
-    
-    toast({
-      title: 'Retrying Menu',
-      description: 'Attempting to reload the Weedmaps menu...'
-    });
+    window.location.reload();
   };
   
   return (
@@ -279,7 +255,7 @@ export default function ShopPage() {
                     className="flex items-center gap-1"
                   >
                     <RefreshCw className="h-4 w-4" />
-                    Retry
+                    Reload
                   </Button>
                   
                   <Button 
@@ -295,30 +271,70 @@ export default function ShopPage() {
               </div>
             </CardHeader>
             <CardContent>
-              <div className="min-h-[600px]">
-                {/* Container for Weedmaps widget */}
-                <div 
-                  ref={weedmapsContainerRef} 
-                  className="w-full min-h-[600px]"
-                ></div>
-                
-                {/* If we've attempted and failed to load the embed, show a message */}
-                {(embedAttempted && !embedLoaded) && (
-                  <div className="text-center py-12 bg-gray-50 rounded-lg border border-gray-200">
-                    <h3 className="text-lg font-semibold mb-2">Weedmaps Menu Not Available In-App</h3>
-                    <p className="text-gray-600 mb-6">
-                      Due to embedding restrictions, the Weedmaps menu cannot be displayed directly in the app.
+              {!isApprovedDomain ? (
+                <div className="text-center py-12 bg-amber-50 rounded-lg border border-amber-200">
+                  <div className="mb-4">
+                    <Shield className="h-12 w-12 mx-auto text-amber-600 mb-2" />
+                    <h3 className="text-lg font-semibold mb-2">Domain Not Authorized</h3>
+                    <p className="text-gray-700 mb-2 max-w-md mx-auto">
+                      The Weedmaps menu can only be displayed on the authorized domain <strong>obc420.com</strong>.
                     </p>
+                    <p className="text-sm text-gray-600 mb-6">
+                      Currently viewing from: <code className="bg-white px-2 py-1 rounded">{window.location.hostname}</code>
+                    </p>
+                  </div>
+                  <div className="space-y-3">
                     <Button 
                       onClick={() => window.open(storeInfo.weedmapsUrl, '_blank')}
                       className="mx-auto"
+                      size="lg"
                     >
                       <ExternalLink className="h-5 w-5 mr-2" />
-                      Open Menu in New Tab
+                      View Menu on Weedmaps
                     </Button>
+                    <p className="text-xs text-gray-500">
+                      When deployed to obc420.com, the menu will display here automatically.
+                    </p>
                   </div>
-                )}
-              </div>
+                </div>
+              ) : (
+                <div className="min-h-[600px]">
+                  {/* Static Weedmaps embed container - must be present on initial page load */}
+                  <div 
+                    id="wm-embed"
+                    data-domain="oklahomasbest.wm.store"
+                    data-primary-color="#4CAF50"
+                    data-secondary-color="#FFFFFF"
+                    data-accent-color="#8BC34A"
+                    className="w-full min-h-[600px]"
+                  ></div>
+                  
+                  {/* Show message if embed didn't load after checking */}
+                  {checkAttempted && !embedLoaded && (
+                    <div className="text-center py-12 bg-gray-50 rounded-lg border border-gray-200 mt-4">
+                      <h3 className="text-lg font-semibold mb-2">Menu Loading Issue</h3>
+                      <p className="text-gray-600 mb-6">
+                        The Weedmaps menu is taking longer than expected to load.
+                      </p>
+                      <div className="space-x-2">
+                        <Button 
+                          onClick={handleRetryEmbed}
+                          variant="outline"
+                        >
+                          <RefreshCw className="h-5 w-5 mr-2" />
+                          Reload Page
+                        </Button>
+                        <Button 
+                          onClick={() => window.open(storeInfo.weedmapsUrl, '_blank')}
+                        >
+                          <ExternalLink className="h-5 w-5 mr-2" />
+                          Open Menu Directly
+                        </Button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
             </CardContent>
           </Card>
         </TabsContent>
